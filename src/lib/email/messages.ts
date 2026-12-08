@@ -80,3 +80,44 @@ export function enquiryReceived(name: string) {
     ),
   };
 }
+
+/** To the company, when it posts a request. */
+export function requestPosted(name: string, topic: string, suggestions: number, accountUrl: string) {
+  return {
+    subject: "We’ve received your request",
+    text: lines(
+      `Hi ${firstName(name)},`,
+      `Thank you for your request: “${topic}”.`,
+      suggestions
+        ? `We’ve suggested ${suggestions === 1 ? "a consultant" : `${suggestions} consultants`} from our network, which you can see in your account: ${accountUrl}`
+        : `We’re finding the right person for this from our wider network, and will be in touch: ${accountUrl}`,
+      "Your account manager will review the shortlist and call you to recommend the best fit.",
+      SIGN_OFF,
+    ),
+  };
+}
+
+/** To the company, when Axon Arbor recommends a consultant. */
+export function requestRecommended(name: string, topic: string, accountUrl: string) {
+  return {
+    subject: "Our recommendation for your request",
+    text: lines(
+      `Hi ${firstName(name)},`,
+      `We’ve recommended a consultant for “${topic}”. You can see the recommendation in your account: ${accountUrl}`,
+      "Your account manager will be in touch to set up an introduction.",
+      SIGN_OFF,
+    ),
+  };
+}
+
+/** To the Axon Arbor team, for every new request. */
+export function newRequestAlert(company: string, topic: string, suggestions: number, adminUrl: string) {
+  return {
+    subject: `New request from ${company.slice(0, 80)}`,
+    text: lines(
+      `${company} has posted a request: “${topic}”.`,
+      suggestions ? `${suggestions} consultant${suggestions === 1 ? "" : "s"} suggested.` : "No consultant in the network matched: this one needs sourcing.",
+      `Review it: ${adminUrl}`,
+    ),
+  };
+}

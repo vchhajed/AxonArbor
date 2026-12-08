@@ -155,3 +155,8 @@ export function isWorkEmail(email: string): boolean {
 }
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** Phase 3: a company's request. */
+export const PARTICIPANT_BANDS: readonly string[] = ["1 (one-to-one)", "2–10", "11–25", "26–50", "51–100", "100+"];
+
+export const SENIORITY: readonly string[] = ["Front-line staff", "First-time managers", "Middle managers", "Senior leaders", "CXOs and board"];

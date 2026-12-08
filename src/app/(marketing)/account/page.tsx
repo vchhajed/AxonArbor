@@ -4,7 +4,9 @@ import { signOutAccount } from "@/app/account-actions";
 import { AttachmentsSection, ChangePasswordForm, CompanyProfileForm, ConsultantProfileForm, RemovalButton } from "@/components/accounts/AccountForms";
 import { Container } from "@/components/layout/Container";
 import { Button } from "@/components/ui/Button";
+import { RequestForm, RequestList } from "@/components/requests/CompanyRequests";
 import { getCompanyProfile, getConsultantProfile, requireAccount, type Account, type ProfileStatus } from "@/lib/accounts/data";
+import { getCompanyRequests } from "@/lib/requests/data";
 
 export const metadata: Metadata = {
   title: "Your account",
@@ -108,15 +110,33 @@ async function AccountPage() {
 
   const company = await getCompanyProfile(account.id);
   if (!company) return <Missing />;
+  // null until the requests migration has run
+  const requests = await getCompanyRequests(account.id).catch(() => null);
 
   return (
     <Container className="py-16 sm:py-20">
       <Header account={account} name={company.contact_name.split(" ")[0] || "there"} />
       <StatusPanel
         label="Approved"
-        text={`Your company is approved.${company.account_manager ? ` Your account manager is ${company.account_manager}.` : ""} Searching for consultants will open here soon.`}
+        text={`Your company is approved.${company.account_manager ? ` Your account manager is ${company.account_manager}.` : ""}${
+          requests ? " Tell us what you need below and we’ll suggest consultants from our network." : " Searching for consultants will open here soon."
+        }`}
         tone="ink"
       />
+      {requests && (
+        <>
+          <Section title="Find a coach or facilitator">
+            <p className="mb-8 max-w-2xl text-grey-600">
+              We suggest up to three consultants straight away. You see their expertise and experience, not their names; your account manager
+              calls you to recommend one and arranges the introduction.
+            </p>
+            <RequestForm />
+          </Section>
+          <Section title="Your requests">
+            <RequestList items={requests} />
+          </Section>
+        </>
+      )}
       <Section title={company.company_name}>
         <CompanyProfileForm company={company} />
       </Section>
