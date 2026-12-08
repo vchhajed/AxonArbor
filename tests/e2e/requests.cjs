@@ -125,7 +125,10 @@ async function liveConsultant(email, name, profile) {
   ok(sent(CO, "Our recommendation").length === 1, "company is emailed the recommendation");
 
   await co.reload();
-  const updated = await co.locator("li[aria-label='Coaching for new hotel GMs (test)']").innerText();
+  const item = co.locator("li[aria-label='Coaching for new hotel GMs (test)']");
+  await item.locator("text=Recommendation ready").waitFor();
+  // textContent, not innerText: the badge is styled in capitals
+  const updated = await item.textContent();
   ok(updated.includes("Recommended by Axon Arbor") && updated.includes("I’ll call you on Monday"), "company sees the recommendation and the note");
   ok(!updated.includes("Kavita"), "still anonymous after the recommendation");
 
