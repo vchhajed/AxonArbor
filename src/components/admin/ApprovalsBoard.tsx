@@ -3,7 +3,17 @@
 /* eslint-disable @next/next/no-img-element -- consultant photos uploaded at runtime */
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
-import { addAccount, deleteAccount, resetAccountPassword, setAccountManager, reviewCompany, reviewProfile, setAccountSuspended } from "@/app/admin/approval-actions";
+import {
+  addAccount,
+  deleteAccount,
+  openConsultantAttachment,
+  resetAccountPassword,
+  setAccountManager,
+  reviewCompany,
+  reviewProfile,
+  setAccountSuspended,
+} from "@/app/admin/approval-actions";
+import { ATTACHMENT_KINDS } from "@/lib/accounts/attachments";
 import type { AdminAccountRow } from "@/lib/accounts/admin";
 import type { ProfileStatus } from "@/lib/accounts/data";
 import { csvCell } from "@/lib/csv";
@@ -51,22 +61,59 @@ type Pending =
   | { kind: "delete"; row: AdminAccountRow }
   | { kind: "manager"; row: AdminAccountRow };
 
-/** Spreadsheet export; consultant columns match the Excel template. */
-function toCsv(rows: AdminAccountRow[], role: "consultant" | "company") {
-  const header =
-    role === "consultant"
-      ? ["full_name", "email", "phone", "city", "expertise_1", "expertise_2", "expertise_3", "years_experience", "industries", "delivery_mode", "languages", "bio", "linkedin_url", "certifications", "notable_clients", "day_rate_band", "availability", "photo", "consent", "services_of_interest", "profile_status", "account_status", "signed_up", "last_sign_in"]
-      : ["company_name", "website", "industry", "city", "employee_count", "contact_name", "contact_role", "email", "email_confirmed", "phone", "email_domain", "account_manager", "account_status", "signed_up", "last_sign_in"];
-  const lines = rows.map((r) => {
-    const c = r.consultant;
-    const co = r.company;
-    const values =
-      role === "consultant"
-        ? [c?.full_name, r.email, c?.phone, c?.city, c?.expertise[0], c?.expertise[1], c?.expertise[2], c?.years_experience, c?.industries, c?.delivery_mode, c?.languages, c?.bio, c?.linkedin_url, c?.certifications, c?.notable_clients, c?.day_rate_band, c?.availability, c?.photo_url, c?.consent ? "Yes" : "No", c?.services_of_interest.join("; "), c?.profile_status, r.status, r.created_at, r.last_login_at]
-        : [co?.company_name, co?.website, co?.industry, co?.city, co?.employee_count, co?.contact_name, co?.contact_role, r.email, co?.email_confirmed_at ? "Yes" : "No", co?.phone, co?.email_domain, co?.account_manager, r.status, r.created_at, r.last_login_at];
-    return values.map(csvCell).join(",");
-  });
-  return [header.join(","), ...lines].join("\n");
+type Column = { key: string; get: (r: AdminAccountRow) => unknown };
+
+/** Spreadsheet columns; consultant ones match the Excel template. Admins choose which to download. */
+const CSV_COLUMNS: Record<"consultant" | "company", Column[]> = {
+  consultant: [
+    { key: "full_name", get: (r) => r.consultant?.full_name },
+    { key: "email", get: (r) => r.email },
+    { key: "phone", get: (r) => r.consultant?.phone },
+    { key: "city", get: (r) => r.consultant?.city },
+    { key: "expertise_1", get: (r) => r.consultant?.expertise[0] },
+    { key: "expertise_2", get: (r) => r.consultant?.expertise[1] },
+    { key: "expertise_3", get: (r) => r.consultant?.expertise[2] },
+    { key: "years_experience", get: (r) => r.consultant?.years_experience },
+    { key: "industries", get: (r) => r.consultant?.industries },
+    { key: "delivery_mode", get: (r) => r.consultant?.delivery_mode },
+    { key: "languages", get: (r) => r.consultant?.languages },
+    { key: "bio", get: (r) => r.consultant?.bio },
+    { key: "linkedin_url", get: (r) => r.consultant?.linkedin_url },
+    { key: "certifications", get: (r) => r.consultant?.certifications },
+    { key: "notable_clients", get: (r) => r.consultant?.notable_clients },
+    { key: "day_rate_band", get: (r) => r.consultant?.day_rate_band },
+    { key: "availability", get: (r) => r.consultant?.availability },
+    { key: "photo", get: (r) => r.consultant?.photo_url },
+    { key: "consent", get: (r) => (r.consultant?.consent ? "Yes" : "No") },
+    { key: "profile_status", get: (r) => r.consultant?.profile_status },
+    { key: "account_status", get: (r) => r.status },
+    { key: "signed_up", get: (r) => r.created_at },
+    { key: "last_sign_in", get: (r) => r.last_login_at },
+  ],
+  company: [
+    { key: "company_name", get: (r) => r.company?.company_name },
+    { key: "website", get: (r) => r.company?.website },
+    { key: "industry", get: (r) => r.company?.industry },
+    { key: "city", get: (r) => r.company?.city },
+    { key: "employee_count", get: (r) => r.company?.employee_count },
+    { key: "contact_name", get: (r) => r.company?.contact_name },
+    { key: "contact_role", get: (r) => r.company?.contact_role },
+    { key: "email", get: (r) => r.email },
+    { key: "email_confirmed", get: (r) => (r.company?.email_confirmed_at ? "Yes" : "No") },
+    { key: "phone", get: (r) => r.company?.phone },
+    { key: "email_domain", get: (r) => r.company?.email_domain },
+    { key: "account_manager", get: (r) => r.company?.account_manager },
+    { key: "account_status", get: (r) => r.status },
+    { key: "signed_up", get: (r) => r.created_at },
+    { key: "last_sign_in", get: (r) => r.last_login_at },
+  ],
+};
+
+const columnLabel = (key: string) => key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+function toCsv(rows: AdminAccountRow[], columns: Column[]) {
+  const lines = rows.map((r) => columns.map((c) => csvCell(c.get(r))).join(","));
+  return [columns.map((c) => c.key).join(","), ...lines].join("\n");
 }
 
 const needsReview = (r: AdminAccountRow) =>
@@ -133,11 +180,15 @@ function Details({ row }: { row: AdminAccountRow }) {
               value={c.linkedin_url && <a href={c.linkedin_url} target="_blank" rel="noreferrer" className="underline decoration-amber">Open profile ↗</a>}
             />
             <Detail label="Consent to share" value={c.consent ? "Yes" : "No"} />
-            <Detail label="Services of interest" value={c.services_of_interest.join(", ")} />
             <div className="sm:col-span-2 lg:col-span-3">
               <Detail label="Bio" value={c.bio} />
             </div>
             <Detail label="Last note to consultant" value={c.review_note} />
+            {(c.attachments ?? []).length > 0 && (
+              <div className="sm:col-span-2 lg:col-span-3">
+                <Files accountId={row.id} attachments={c.attachments ?? []} />
+              </div>
+            )}
           </>
         )}
         {co && (
@@ -162,6 +213,43 @@ function Details({ row }: { row: AdminAccountRow }) {
   );
 }
 
+/** The consultant's CV, certificates, samples and testimonials, opened through short-lived links. */
+function Files({ accountId, attachments }: { accountId: string; attachments: NonNullable<NonNullable<AdminAccountRow["consultant"]>["attachments"]> }) {
+  const [error, setError] = useState<string | null>(null);
+  async function open(id: string) {
+    setError(null);
+    const result = await openConsultantAttachment(accountId, id).catch(() => ({ ok: false as const, error: "Couldn’t reach the server." }));
+    if (result.ok) window.open(result.url, "_blank", "noopener");
+    else setError(result.error);
+  }
+  return (
+    <div>
+      <dt className="eyebrow text-grey-500">Files and links</dt>
+      <dd className="mt-2 grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+        {ATTACHMENT_KINDS.map((spec) => {
+          const mine = attachments.filter((x) => x.kind === spec.kind);
+          if (!mine.length) return null;
+          return (
+            <div key={spec.kind}>
+              <p className="text-xs font-semibold text-grey-700">{spec.label}</p>
+              <ul className="mt-1 space-y-1">
+                {mine.map((x) => (
+                  <li key={x.id}>
+                    <button type="button" onClick={() => open(x.id)} className="max-w-full truncate text-left text-sm underline decoration-amber">
+                      {x.name} ↗
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+        {error && <p role="alert" className="text-sm text-ink sm:col-span-2 lg:col-span-4">{error}</p>}
+      </dd>
+    </div>
+  );
+}
+
 export function ApprovalsBoard({ rows, role }: { rows: AdminAccountRow[]; role: "consultant" | "company" }) {
   const tabs = TABS[role];
   const router = useRouter();
@@ -176,6 +264,8 @@ export function ApprovalsBoard({ rows, role }: { rows: AdminAccountRow[]; role: 
   const [adding, setAdding] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [newAccount, setNewAccount] = useState({ name: "", email: "", companyName: "" });
+  const [exporting, setExporting] = useState(false);
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(CSV_COLUMNS[role].map((c) => c.key)));
 
   const counts = Object.fromEntries(tabs.map((t) => [t.value, rows.filter((r) => inTab(r, t.value)).length])) as Record<Tab, number>;
 
@@ -241,7 +331,10 @@ export function ApprovalsBoard({ rows, role }: { rows: AdminAccountRow[]; role: 
   }
 
   function download() {
-    const blob = new Blob(["﻿" + toCsv(visible, role)], { type: "text/csv;charset=utf-8" });
+    const columns = CSV_COLUMNS[role].filter((c) => chosen.has(c.key));
+    if (columns.length === 0) return;
+    setExporting(false);
+    const blob = new Blob(["﻿" + toCsv(visible, columns)], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `axon-arbor-${role === "consultant" ? "consultants" : "companies"}-${new Date().toISOString().slice(0, 10)}.csv`;
@@ -274,7 +367,7 @@ export function ApprovalsBoard({ rows, role }: { rows: AdminAccountRow[]; role: 
           aria-label="Search accounts"
           className="min-w-56 flex-1 border border-grey-200 bg-paper px-4 py-2 text-sm focus:border-ink focus:outline-none"
         />
-        <AdminButton size="sm" onClick={download} disabled={visible.length === 0}>
+        <AdminButton size="sm" onClick={() => setExporting(true)} disabled={visible.length === 0}>
           Download CSV
         </AdminButton>
         <AdminButton variant="dark" size="sm" onClick={() => {
@@ -381,6 +474,7 @@ export function ApprovalsBoard({ rows, role }: { rows: AdminAccountRow[]; role: 
                         Delete account
                       </AdminButton>
                     </div>
+                    <ActionGuide role={r.role} />
                   </div>
                 )}
               </li>
@@ -470,6 +564,47 @@ export function ApprovalsBoard({ rows, role }: { rows: AdminAccountRow[]; role: 
       </ConfirmDialog>
 
       <ConfirmDialog
+        open={exporting}
+        title="Download CSV"
+        confirmLabel="Download"
+        onConfirm={download}
+        onCancel={() => setExporting(false)}
+      >
+        <p>
+          Choose the columns to include. The file has the {visible.length} {visible.length === 1 ? "row" : "rows"} shown in the list.
+        </p>
+        <div className="mt-3 flex gap-4 text-sm">
+          <button type="button" className="underline decoration-amber" onClick={() => setChosen(new Set(CSV_COLUMNS[role].map((c) => c.key)))}>
+            Select all
+          </button>
+          <button type="button" className="underline decoration-amber" onClick={() => setChosen(new Set())}>
+            Clear
+          </button>
+        </div>
+        <fieldset className="mt-3 grid max-h-72 gap-x-4 gap-y-2 overflow-y-auto sm:grid-cols-2">
+          <legend className="sr-only">Columns</legend>
+          {CSV_COLUMNS[role].map((c) => (
+            <label key={c.key} className="flex items-center gap-2 text-sm text-ink">
+              <input
+                type="checkbox"
+                name={`col_${c.key}`}
+                checked={chosen.has(c.key)}
+                onChange={(e) => {
+                  const next = new Set(chosen);
+                  if (e.target.checked) next.add(c.key);
+                  else next.delete(c.key);
+                  setChosen(next);
+                }}
+                className="size-4 accent-black"
+              />
+              {columnLabel(c.key)}
+            </label>
+          ))}
+        </fieldset>
+        {chosen.size === 0 && <p className="mt-3 text-sm text-ink">Choose at least one column.</p>}
+      </ConfirmDialog>
+
+      <ConfirmDialog
         open={Boolean(tempPassword)}
         title="New temporary password"
         confirmLabel="Done"
@@ -484,6 +619,27 @@ export function ApprovalsBoard({ rows, role }: { rows: AdminAccountRow[]; role: 
 
       <Toast message={toast?.message ?? null} tone={toast?.tone} />
     </div>
+  );
+}
+
+/** What the less obvious actions do, so pausing, taking down and deleting aren't confused. */
+function ActionGuide({ role }: { role: AdminAccountRow["role"] }) {
+  const items: [string, string][] = [
+    ["Pause account", "Temporary: they can’t sign in until you restore access, e.g. a consultant travelling for two months. Nothing is lost."],
+    ...(role === "consultant"
+      ? ([["Take profile down", "Hides the profile from companies while something is fixed. They can still sign in, edit and resubmit."]] as [string, string][])
+      : []),
+    ["Delete account", "Permanent: erases the account, profile and files. Only when someone asks for their data to be deleted."],
+  ];
+  return (
+    <dl className="mt-4 grid gap-x-6 gap-y-2 text-xs text-grey-600 sm:grid-cols-3">
+      {items.map(([term, text]) => (
+        <div key={term}>
+          <dt className="font-semibold text-grey-700">{term}</dt>
+          <dd>{text}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -503,7 +659,14 @@ function describe(p: Pending): { title: string; body: string; confirm: string; n
       return {
         approve: { title: `Approve ${who}’s profile?`, body: "The profile goes live and can be matched to company requests.", confirm: "Approve" },
         changes: { title: `Ask ${who} for changes`, body: "The consultant sees your note on their account page.", confirm: "Send request", note: "What needs changing?" },
-        remove: { title: `Remove ${who}’s profile?`, body: "Companies will no longer see it. The consultant keeps their account.", confirm: "Remove profile", note: "Internal note (optional)" },
+        remove: p.row.consultant?.profile_status === "removal_requested"
+          ? { title: `Remove ${who}’s profile?`, body: "Companies will no longer see it. The consultant keeps their account.", confirm: "Remove profile", note: "Internal note (optional)" }
+          : {
+          title: `Take ${who}’s profile down?`,
+          body: "Companies will no longer see it. The consultant keeps their account and can sign in, edit and resubmit it.",
+          confirm: "Take profile down",
+          note: "Internal note (optional)",
+        },
         keep: { title: `Keep ${who}’s profile live?`, body: "This declines the removal request.", confirm: "Keep live", note: "Note to the consultant (optional)" },
       }[p.decision];
     case "suspend":

@@ -106,8 +106,9 @@ async function cleanup() {
   await a.click("button:has-text('Import now')");
   await a.waitForSelector("text=imported,", { timeout: 60000 });
   const out = await a.locator("section[aria-label='Import consultants']").innerText();
-  ok(/2\s+imported,\s+3\s+skipped/.test(out), "2 imported, 3 skipped");
-  ok(out.includes("Atlantis") && out.includes("Email isn’t valid") && out.includes("Already has an account"), "each skipped row says why");
+  // A city that isn't on the list (Atlantis) now imports: the profile form takes any city under "Other".
+  ok(/3\s+imported,\s+2\s+skipped/.test(out), "3 imported, 2 skipped");
+  ok(!out.includes("Atlantis") && out.includes("Email isn’t valid") && out.includes("Already has an account"), "each skipped row says why");
   const { data: p } = await db.from("axon_arbor_consultant_profiles").select("full_name, profile_status, expertise, services_of_interest, consent, city").eq("full_name", "Import Good (test)").single();
   ok(p.profile_status === "draft" && p.city === "Mumbai" && p.expertise[0] === "Corporate Finance" && p.services_of_interest.length === 2 && p.consent === true, "imported profile is a draft with its details");
   await wait(2000);

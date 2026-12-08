@@ -8,7 +8,8 @@ import { createPasswordToken } from "@/lib/accounts/session";
 import { companyWelcome, invitedWelcome } from "@/lib/email/messages";
 import { sendEmail, siteOrigin } from "@/lib/email/send";
 import { EMAIL_RE, emailDomain, isWorkEmail } from "@/lib/phase2/options";
-import { MEDIA_BUCKET } from "@/lib/supabase/config";
+import { FILES_BUCKET, MEDIA_BUCKET } from "@/lib/supabase/config";
+import type { Attachment } from "@/lib/accounts/attachments";
 
 type Result = { ok: true; password?: string } | { ok: false; error: string };
 
@@ -172,6 +173,26 @@ export async function deleteAccount(accountId: string): Promise<Result> {
     const { error: removeError } = await bucket.remove(files.map((f) => `${folder}/${f.name}`));
     if (removeError) return { ok: false, error: "Couldn’t delete the account’s photos, so the account was kept." };
   }
+  // CVs and certificates live in the private bucket; it may not exist yet if its migration hasn't run.
+  const docBucket = a.supabase.storage.from(FILES_BUCKET);
+  const { data: docs, error: docsError } = await docBucket.list(folder, { limit: 1000 });
+  if (docsError && !/not found/i.test(docsError.message)) return { ok: false, error: "Couldn’t check the account’s files, so nothing was deleted." };
+  if (docs?.length) {
+    const { error: removeError } = await docBucket.remove(docs.map((f) => `${folder}/${f.name}`));
+    if (removeError) return { ok: false, error: "Couldn’t delete the account’s files, so the account was kept." };
+  }
   const { error } = await a.supabase.from(ACCOUNT_TABLES.accounts).delete().eq("id", accountId);
   return error ? { ok: false, error: "Couldn’t delete the account." } : { ok: true };
+}
+
+/** A two-minute link to one of a consultant's files (or the link they pasted). */
+export async function openConsultantAttachment(accountId: string, attachmentId: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  const a = await admin();
+  if (!a) return { ok: false, error: SESSION_EXPIRED };
+  const { data } = await a.supabase.from(ACCOUNT_TABLES.consultants).select("*").eq("account_id", accountId).maybeSingle();
+  const item = ((data?.attachments ?? []) as Attachment[]).find((x) => x.id === attachmentId);
+  if (!item) return { ok: false, error: STALE };
+  if (item.url) return { ok: true, url: item.url };
+  const { data: signed, error } = await a.supabase.storage.from(FILES_BUCKET).createSignedUrl(item.path as string, 120);
+  return error || !signed ? { ok: false, error: "Couldn’t open the file." } : { ok: true, url: signed.signedUrl };
 }
