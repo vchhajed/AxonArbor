@@ -1,8 +1,10 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { createServiceClient } from "@/lib/supabase/admin";
-import { ACCOUNT_COOKIE, readAccountToken, type AccountRole } from "./session";
+import type { Attachment } from "./attachments";
+import { ACCOUNT_COOKIE, passwordVersion, readAccountToken, type AccountRole } from "./session";
 
 export const ACCOUNT_TABLES = {
   accounts: "axon_arbor_accounts",
@@ -31,6 +33,7 @@ export type ConsultantProfile = {
   phone: string | null;
   city: string | null;
   expertise: string[];
+  services_of_interest: string[];
   years_experience: number | null;
   industries: string | null;
   delivery_mode: string | null;
@@ -42,6 +45,8 @@ export type ConsultantProfile = {
   day_rate_band: string | null;
   availability: string | null;
   photo_url: string | null;
+  /** Missing until the 20261206 migration has run. */
+  attachments?: Attachment[];
   consent: boolean;
   profile_status: ProfileStatus;
   submitted_at: string | null;
@@ -57,26 +62,32 @@ export type CompanyProfile = {
   industry: string | null;
   city: string | null;
   employee_count: string | null;
+  account_manager: string | null;
   contact_name: string;
   contact_role: string | null;
   phone: string | null;
   email_domain: string;
+  email_confirmed_at: string | null;
 };
 
 const ACCOUNT_COLUMNS = "id, email, role, status, created_at, reviewed_at, review_note, last_login_at";
 
 /** The signed-in consultant or company, re-read from the database on every request. */
 export async function getCurrentAccount(): Promise<Account | null> {
-  const session = readAccountToken((await cookies()).get(ACCOUNT_COOKIE)?.value);
+  const token = (await cookies()).get(ACCOUNT_COOKIE)?.value;
+  await connection(); // the token's expiry check reads the clock, so it must run at request time
+  const session = readAccountToken(token);
   if (!session) return null;
   const { data } = await createServiceClient()
     .from(ACCOUNT_TABLES.accounts)
-    .select(ACCOUNT_COLUMNS)
+    .select(`${ACCOUNT_COLUMNS}, password_hash`)
     .eq("id", session.id)
     .maybeSingle();
-  const account = data as Account | null;
-  // Suspended accounts (and deleted ones) lose access immediately.
-  if (!account || account.status === "suspended" || account.role !== session.role) return null;
+  if (!data) return null;
+  const { password_hash, ...account } = data as Account & { password_hash: string };
+  // Only approved accounts have access, so pausing or deleting one takes effect immediately, as does a password change.
+  if (account.status !== "approved" || account.role !== session.role) return null;
+  if (passwordVersion(password_hash) !== session.pv) return null;
   return account;
 }
 

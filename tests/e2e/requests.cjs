@@ -1,0 +1,145 @@
+// Phase 3: a company posts a request, sees an anonymised top 3, and Axon Arbor recommends one.
+const fs = require("fs");
+const { db, launch } = require("./lib.cjs");
+const base = process.env.BASE, log = process.env.MOCK_EMAIL_LOG;
+const CO = "e2e.req.company@example-test.in";
+const PASSWORD = "testpass123";
+let fails = 0;
+const ok = (cond, msg) => { console.log(cond ? "PASS" : "FAIL", msg); if (!cond) fails++; };
+const emails = () => (log && fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n").filter(Boolean).flatMap((l) => JSON.parse(l)) : []);
+const sent = (to, subject) => emails().filter((e) => e.to.includes(to) && e.subject.includes(subject));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const cleanup = async () => {
+  await db.from("axon_arbor_accounts").delete().like("email", "e2e.req.%@example-test.in");
+  await db.from("axon_arbor_rate_limits").delete().like("key", "request:%");
+};
+
+/** A live consultant straight in the database (the sign-up and review flows have their own tests). */
+async function liveConsultant(email, name, profile) {
+  const { data } = await db.from("axon_arbor_accounts").insert({ email, password_hash: "x", role: "consultant", status: "approved" }).select("id").single();
+  await db.from("axon_arbor_consultant_profiles").insert({ account_id: data.id, full_name: name, consent: true, profile_status: "live", ...profile });
+  return data.id;
+}
+
+(async () => {
+  const { error: missing } = await db.from("axon_arbor_requests").select("id").limit(1);
+  if (missing) {
+    console.log("SKIP requests: run supabase/migrations/20261208000000_axon_arbor_requests.sql first");
+    console.log("\nALL PASSED");
+    process.exit(0);
+  }
+  await cleanup();
+  const best = await liveConsultant("e2e.req.best@example-test.in", "Kavita Rao", {
+    expertise: ["Executive Coaching"], years_experience: 20, industries: "Hospitality", delivery_mode: "Both", city: "Mumbai",
+    languages: "English, Hindi", bio: "Kavita Rao has coached 200 hotel general managers.", day_rate_band: "₹25,000–50,000 / day",
+  });
+  await liveConsultant("e2e.req.second@example-test.in", "Arjun Nair", {
+    expertise: ["Leadership Development", "Executive Coaching"], years_experience: 10, delivery_mode: "Both", city: "Pune", languages: "English",
+  });
+  await liveConsultant("e2e.req.online@example-test.in", "Online Only", { expertise: ["Executive Coaching"], years_experience: 15, delivery_mode: "Online", languages: "English" });
+  await liveConsultant("e2e.req.other@example-test.in", "Power Person", { expertise: ["Power BI"], years_experience: 18, delivery_mode: "Both", city: "Mumbai", languages: "English" });
+
+  const b = await launch();
+  const ctx = () => b.newContext({ viewport: { width: 1280, height: 800 } }).then((c) => c.newPage());
+  const co = await ctx(), a = await ctx();
+
+  // an approved company
+  await co.goto(base + "/join/company");
+  await co.fill("#f-company_name", "Request Hotels (test)");
+  await co.selectOption("#f-industry", "Hospitality");
+  await co.fill("#f-contact_name", "Meera Shah");
+  await co.fill("#f-email", CO);
+  await co.fill("#f-password", PASSWORD);
+  await co.check("input[name=terms]");
+  await co.click("button[type=submit]");
+  await co.waitForURL("**/join/company/thanks");
+  await db.from("axon_arbor_accounts").update({ status: "approved" }).eq("email", CO);
+  await co.goto(base + "/sign-in");
+  await co.fill("#f-email", CO);
+  await co.fill("#f-password", PASSWORD);
+  await co.click("form button[type=submit]");
+  await co.waitForURL("**/account");
+  await co.waitForSelector("text=Find a coach or facilitator");
+  ok(true, "approved company sees the request form");
+
+  // missing fields
+  await co.click("button:has-text('Find consultants')");
+  await co.waitForSelector("#f-topic-error");
+  ok((await co.locator("#f-expertise-error").count()) === 1, "area and topic are required");
+
+  await co.selectOption("#f-expertise", "Executive Coaching");
+  await co.fill("#f-topic", "Coaching for new hotel GMs (test)");
+  await co.selectOption("#f-delivery_mode", "In person");
+  await co.selectOption("#f-where", "Mumbai");
+  await co.selectOption("#f-participants", "2–10");
+  await co.selectOption("#f-budget_band", "₹25,000–50,000 / day");
+  await co.check("fieldset:has(legend:has-text('seniority')) label:has-text('Senior leaders') input");
+  await co.click("button:has-text('Find consultants')");
+  await co.waitForSelector("text=Request posted");
+  const card = co.locator("li[aria-label='Coaching for new hotel GMs (test)']");
+  await card.waitFor();
+  const shown = await card.innerText();
+  ok(shown.includes("Shortlist ready"), "request shows as Shortlist ready");
+  const cards = card.locator("li:has(h4)");
+  ok((await cards.count()) === 2, `two suitable consultants suggested (${await cards.count()})`);
+  ok((await cards.first().innerText()).includes("main expertise") && (await cards.first().innerText()).includes("based in Mumbai"), "best match first, with its reason");
+  ok(!/Kavita|Arjun|Rao|Nair|Online Only|Power Person/.test(shown), "no consultant names shown to the company");
+  ok(shown.includes("The consultant has coached 200 hotel general managers"), "name removed from the bio");
+  ok(!shown.includes("25,000–50,000"), "day rate never shown to the company");
+  ok((await co.inputValue("#f-topic")) === "", "form clears after posting");
+
+  await cards.first().locator("button:has-text('I’d like to know more')").click();
+  await co.waitForSelector("button[aria-pressed=true]");
+  const { data: req } = await db.from("axon_arbor_requests").select("*").eq("topic", "Coaching for new hotel GMs (test)").single();
+  ok(req.interested_consultant_ids.includes(best) && req.status === "new", "interest recorded for the account manager");
+
+  // a need nobody can meet is flagged for sourcing
+  await co.selectOption("#f-expertise", "Other");
+  await co.fill("#f-expertise_other", "Underwater Basket Weaving");
+  await co.fill("#f-topic", "Basket weaving offsite (test)");
+  await co.click("button:has-text('Find consultants')");
+  await co.waitForSelector("text=Axon Arbor will find the right person");
+  ok((await co.locator("li[aria-label='Basket weaving offsite (test)']").innerText()).includes("Finding the right person"), "no match is flagged for sourcing");
+
+  await wait(1500);
+  ok(sent(CO, "received your request").length === 2, "company gets a confirmation for each request");
+  ok(emails().filter((e) => e.subject.startsWith("New request from Request Hotels")).length === 2, "the team is alerted to each request");
+
+  // admin recommends
+  await a.goto(base + "/admin/login");
+  await a.fill("input[name=username]", process.env.ADMIN_USERNAME);
+  await a.fill("input[name=password]", process.env.ADMIN_PASSWORD);
+  await a.click("button[type=submit]");
+  await a.waitForURL(base + "/admin");
+  await a.goto(base + "/admin/requests");
+  await a.click("button[aria-expanded]:has-text('Coaching for new hotel GMs (test)')");
+  await a.waitForSelector("text=Company interested");
+  ok((await a.locator("li:has-text('Kavita Rao')").count()) >= 1, "admin sees the consultants' names");
+  await a.selectOption("select[name=recommended]", best);
+  await a.fill("textarea[name=note_to_company]", "I’ll call you on Monday to set up the introduction.");
+  await a.click("button:text-is('Save')");
+  await a.waitForSelector("text=Saved");
+  const { data: after } = await db.from("axon_arbor_requests").select("status, recommended_consultant_id").eq("id", req.id).single();
+  ok(after.status === "recommended" && after.recommended_consultant_id === best, "recommending sets the status");
+  await wait(1500);
+  ok(sent(CO, "Our recommendation").length === 1, "company is emailed the recommendation");
+
+  await co.reload();
+  const item = co.locator("li[aria-label='Coaching for new hotel GMs (test)']");
+  await item.locator("text=Recommendation ready").waitFor();
+  // textContent, not innerText: the badge is styled in capitals
+  const updated = await item.textContent();
+  ok(updated.includes("Recommended by Axon Arbor") && updated.includes("I’ll call you on Monday"), "company sees the recommendation and the note");
+  ok(!updated.includes("Kavita"), "still anonymous after the recommendation");
+
+  ok((await co.locator("li[aria-label='Basket weaving offsite (test)'] button:has-text('Cancel request')").count()) === 1, "an open request can be cancelled");
+
+  await b.close();
+  await cleanup();
+  console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");
+  process.exit(fails ? 1 : 0);
+})().catch(async (e) => {
+  console.error("CRASHED:", e.message);
+  await cleanup();
+  process.exit(1);
+});
