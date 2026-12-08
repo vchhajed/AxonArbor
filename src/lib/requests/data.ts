@@ -68,15 +68,19 @@ export async function suggest(need: RequestNeed): Promise<Match[]> {
 }
 
 /** Removes the consultant's own name from their bio before a company sees it. */
-function anonymiseBio(bio: string | null, fullName: string): string | null {
+export function anonymiseBio(bio: string | null, fullName: string): string | null {
   if (!bio) return null;
   const parts = fullName
+    .replace(/\(.*?\)/g, " ") // e.g. "(demo)" is a note, not part of the name
     .split(/\s+/)
     .map((p) => p.replace(/[^\p{L}'’-]/gu, ""))
     .filter((p) => p.length > 1);
   if (!parts.length) return bio;
-  const escaped = parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-  return bio.replace(new RegExp(`\\b(${escaped})\\b`, "giu"), "the consultant");
+  const part = `(?:${parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`;
+  // "Kavita Rao", "Kavita" or "Rao's" each become one "the consultant", capitalised at the start of a sentence.
+  return bio.replace(new RegExp(`\\b${part}(?:\\s+${part})*\\b`, "giu"), (_match, offset: number, whole: string) =>
+    offset === 0 || /[.!?]\s*$/.test(whole.slice(0, offset)) ? "The consultant" : "the consultant",
+  );
 }
 
 export function toAnonymous(profile: ConsultantProfile, match: Match): AnonymousConsultant {

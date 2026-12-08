@@ -60,7 +60,7 @@ async function postRequestInner(form: FormData): Promise<FormState> {
     topic: text(form, "topic", 160),
     details: nullable(text(form, "details", 1500)),
     delivery_mode: nullable(text(form, "delivery_mode", 20)),
-    city: nullable(readChoice(form, "city", 80)),
+    city: nullable(readChoice(form, "where", 80)), // "where": the company details form on the same page already has a "city" field
     preferred_dates: nullable(text(form, "preferred_dates", 120)),
     participants: nullable(text(form, "participants", 40)),
     seniority: nullable(readMulti(form, "seniority", SENIORITY, 200)),
@@ -71,7 +71,7 @@ async function postRequestInner(form: FormData): Promise<FormState> {
   if (!r.expertise) e.expertise = form.get("expertise") === "Other" ? "Please type what you need." : "Please choose an area.";
   if (!r.topic) e.topic = "Please describe the programme in a line.";
   if (r.delivery_mode && !DELIVERY_MODES.includes(r.delivery_mode as never)) e.delivery_mode = "Please choose from the list.";
-  if ((r.delivery_mode === "In person" || r.delivery_mode === "Both") && !r.city) e.city = "Where will it take place?";
+  if ((r.delivery_mode === "In person" || r.delivery_mode === "Both") && !r.city) e.where = "Where will it take place?";
   if (r.participants && !PARTICIPANT_BANDS.includes(r.participants)) e.participants = "Please choose from the list.";
   if (r.budget_band && !DAY_RATE_BANDS.includes(r.budget_band)) e.budget_band = "Please choose from the list.";
   if (form.get("language") === "Other" && !r.language) e.language = "Please type the language.";

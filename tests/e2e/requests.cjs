@@ -70,7 +70,7 @@ async function liveConsultant(email, name, profile) {
   await co.selectOption("#f-expertise", "Executive Coaching");
   await co.fill("#f-topic", "Coaching for new hotel GMs (test)");
   await co.selectOption("#f-delivery_mode", "In person");
-  await co.selectOption("#f-city", "Mumbai");
+  await co.selectOption("#f-where", "Mumbai");
   await co.selectOption("#f-participants", "2–10");
   await co.selectOption("#f-budget_band", "₹25,000–50,000 / day");
   await co.check("fieldset:has(legend:has-text('seniority')) label:has-text('Senior leaders') input");
@@ -84,7 +84,7 @@ async function liveConsultant(email, name, profile) {
   ok((await cards.count()) === 2, `two suitable consultants suggested (${await cards.count()})`);
   ok((await cards.first().innerText()).includes("main expertise") && (await cards.first().innerText()).includes("based in Mumbai"), "best match first, with its reason");
   ok(!/Kavita|Arjun|Rao|Nair|Online Only|Power Person/.test(shown), "no consultant names shown to the company");
-  ok(shown.includes("the consultant has coached 200 hotel general managers"), "name removed from the bio");
+  ok(shown.includes("The consultant has coached 200 hotel general managers"), "name removed from the bio");
   ok(!shown.includes("25,000–50,000"), "day rate never shown to the company");
   ok((await co.inputValue("#f-topic")) === "", "form clears after posting");
 

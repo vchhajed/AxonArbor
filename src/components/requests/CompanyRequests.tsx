@@ -34,7 +34,7 @@ export function RequestForm() {
         <fieldset className="grid gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-3">
           <legend className="mb-6 font-serif text-2xl">Format</legend>
           <SelectField name="delivery_mode" label="Delivery" options={DELIVERY_MODES} error={fe.delivery_mode} placeholder="Either is fine" />
-          <ChoiceField name="city" label="Where (for in person)" options={CITIES} error={fe.city} otherLabel="City, e.g. Indore or Dubai" />
+          <ChoiceField name="where" label="Where (for in person)" options={CITIES} error={fe.where} otherLabel="City, e.g. Indore or Dubai" />
           <TextField name="preferred_dates" label="Preferred dates" maxLength={120} hint="e.g. Second half of January" />
           <SelectField name="participants" label="Number of participants" options={PARTICIPANT_BANDS} error={fe.participants} />
           <ChoiceField name="language" label="Language" options={LANGUAGES} error={fe.language} placeholder="Any" otherLabel="Language" />
