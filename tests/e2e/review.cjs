@@ -87,7 +87,8 @@ const setProfile = async (email, values) => {
   await a.reload();
   await a.click("[role=tab]:has-text('All')");
   await a.waitForSelector("text=Bulk 1 (test)");
-  const [dl] = await Promise.all([a.waitForEvent("download"), a.click("button:has-text('Download CSV')")]);
+  await a.click("button:has-text('Download CSV')");
+  const [dl] = await Promise.all([a.waitForEvent("download"), a.click("dialog[open] button:text-is('Download')")]);
   const csv = fs.readFileSync(await dl.path(), "utf8");
   ok(csv.includes(`"'=HYPERLINK`), "formula is neutralised in the CSV");
 

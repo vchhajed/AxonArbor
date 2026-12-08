@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import { signOutAccount } from "@/app/account-actions";
-import { ChangePasswordForm, CompanyProfileForm, ConsultantProfileForm, RemovalButton } from "@/components/accounts/AccountForms";
+import { AttachmentsSection, ChangePasswordForm, CompanyProfileForm, ConsultantProfileForm, RemovalButton } from "@/components/accounts/AccountForms";
 import { Container } from "@/components/layout/Container";
 import { Button } from "@/components/ui/Button";
 import { getCompanyProfile, getConsultantProfile, requireAccount, type Account, type ProfileStatus } from "@/lib/accounts/data";
@@ -88,6 +88,9 @@ async function AccountPage() {
         />
         <Section title="Your profile">
           <ConsultantProfileForm profile={profile} />
+        </Section>
+        <Section title="CV, certificates and samples">
+          <AttachmentsSection initial={profile.attachments ?? []} />
         </Section>
         {(profile.profile_status === "live" || profile.profile_status === "pending") && (
           <Section title="Remove your profile">

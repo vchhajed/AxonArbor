@@ -4,6 +4,14 @@ import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { after } from "next/server";
+import {
+  ATTACHMENT_KINDS,
+  ATTACHMENT_MAX_BYTES,
+  ATTACHMENT_TYPES,
+  isAttachmentKind,
+  type Attachment,
+  type AttachmentKind,
+} from "@/lib/accounts/attachments";
 import { ACCOUNT_TABLES, getCurrentAccount, getConsultantProfile } from "@/lib/accounts/data";
 import { hashPassword, passwordProblem, verifyPassword } from "@/lib/accounts/password";
 import {
@@ -21,21 +29,12 @@ import {
 import { SESSION_COOKIE as ADMIN_COOKIE } from "@/lib/admin/session";
 import { companyRequestReceived, consultantWelcome, passwordReset } from "@/lib/email/messages";
 import { emailsEnabled, sendEmail, siteOrigin } from "@/lib/email/send";
-import {
-  CITIES,
-  DAY_RATE_BANDS,
-  DELIVERY_MODES,
-  EMAIL_RE,
-  emailDomain,
-  EMPLOYEE_BANDS,
-  EXPERTISE,
-  isWorkEmail,
-  SERVICES,
-} from "@/lib/phase2/options";
+import { readChoice, readMulti } from "@/lib/phase2/choices";
+import { DAY_RATE_BANDS, DELIVERY_MODES, EMAIL_RE, emailDomain, EMPLOYEE_BANDS, INDUSTRIES, isWorkEmail, LANGUAGES } from "@/lib/phase2/options";
 import { isLinkedIn, isPhone, normaliseUrl } from "@/lib/phase2/validate";
 import { clearAttempts, clientIp, isLimited, recordAttempt } from "@/lib/security/rate-limit";
 import { createServiceClient } from "@/lib/supabase/admin";
-import { MEDIA_BUCKET, SUPABASE_URL } from "@/lib/supabase/config";
+import { FILES_BUCKET, MEDIA_BUCKET, SUPABASE_URL } from "@/lib/supabase/config";
 
 export type FormState = { error: string | null; fieldErrors?: Record<string, string>; ok?: string; values?: Record<string, string> };
 
@@ -159,8 +158,8 @@ async function signUpCompanyInner(_prev: FormState, form: FormData): Promise<For
   const values = {
     company_name: text(form, "company_name", 160),
     website: text(form, "website", 300),
-    industry: text(form, "industry", 120),
-    city: text(form, "city", 80),
+    industry: readChoice(form, "industry", 120),
+    city: readChoice(form, "city", 80),
     employee_count: text(form, "employee_count", 40),
     contact_name: text(form, "contact_name", 120),
     contact_role: text(form, "contact_role", 120),
@@ -177,7 +176,7 @@ async function signUpCompanyInner(_prev: FormState, form: FormData): Promise<For
   if (values.website && !website) fieldErrors.website = "Please enter a web address, e.g. yourcompany.com";
   if (values.phone && !isPhone(values.phone)) fieldErrors.phone = "Please enter a valid phone number.";
   if (values.employee_count && !EMPLOYEE_BANDS.includes(values.employee_count as never)) fieldErrors.employee_count = "Please choose from the list.";
-  if (values.city && !CITIES.includes(values.city as never)) fieldErrors.city = "Please choose from the list.";
+  if (form.get("city") === "Other" && !values.city) fieldErrors.city = "Please type your city.";
   const pw = passwordProblem(password);
   if (pw) fieldErrors.password = pw;
   if (form.get("terms") !== "on") fieldErrors.terms = "Please agree to continue.";
@@ -356,7 +355,7 @@ const photoPrefix = (accountId: string) => `${SUPABASE_URL}/storage/v1/object/pu
 const photoPath = (url: string) => url.split(`/object/public/${MEDIA_BUCKET}/`)[1];
 
 function readProfile(form: FormData) {
-  const expertise = [text(form, "expertise_1", 80), text(form, "expertise_2", 80), text(form, "expertise_3", 80)]
+  const expertise = [readChoice(form, "expertise_1"), readChoice(form, "expertise_2"), readChoice(form, "expertise_3")]
     .filter(Boolean)
     .filter((e, i, all) => all.indexOf(e) === i);
   const years = text(form, "years_experience", 3);
@@ -364,12 +363,12 @@ function readProfile(form: FormData) {
   return {
     full_name: text(form, "full_name", 120),
     phone: nullable(text(form, "phone", 30)),
-    city: nullable(text(form, "city", 80)),
+    city: nullable(readChoice(form, "city")),
     expertise,
     years_experience: years === "" ? null : Number(years),
-    industries: nullable(text(form, "industries", 300)),
+    industries: nullable(readMulti(form, "industries", INDUSTRIES, 300)),
     delivery_mode: nullable(text(form, "delivery_mode", 20)),
-    languages: nullable(text(form, "languages", 200)),
+    languages: nullable(readMulti(form, "languages", LANGUAGES, 200)),
     bio: nullable(text(form, "bio", 600)),
     linkedin_url: linkedin ? (normaliseUrl(linkedin) ?? linkedin) : null,
     certifications: nullable(text(form, "certifications", 300)),
@@ -378,15 +377,17 @@ function readProfile(form: FormData) {
     availability: nullable(text(form, "availability", 120)),
     photo_url: nullable(text(form, "photo_url", 500)),
     consent: form.get("consent") === "on",
-    services_of_interest: SERVICES.filter((_, i) => form.get(`service_${i}`) === "on") as string[],
   };
 }
 
-function profileErrors(p: ReturnType<typeof readProfile>, submitting: boolean, accountId: string) {
+function profileErrors(p: ReturnType<typeof readProfile>, submitting: boolean, accountId: string, form: FormData) {
   const e: Record<string, string> = {};
   if (p.phone && !isPhone(p.phone)) e.phone = "Please enter a valid phone number.";
-  if (p.city && !CITIES.includes(p.city as never)) e.city = "Please choose from the list.";
-  if (p.expertise.some((x) => !EXPERTISE.includes(x as never))) e.expertise_1 = "Please choose from the list.";
+  // "Other" chosen but nothing typed
+  if (form.get("city") === "Other" && !p.city) e.city = "Please type your city.";
+  for (const n of [1, 2, 3]) {
+    if (form.get(`expertise_${n}`) === "Other" && !readChoice(form, `expertise_${n}`)) e[`expertise_${n}`] = "Please type your expertise.";
+  }
   if (p.delivery_mode && !DELIVERY_MODES.includes(p.delivery_mode as never)) e.delivery_mode = "Please choose from the list.";
   if (p.day_rate_band && !DAY_RATE_BANDS.includes(p.day_rate_band as never)) e.day_rate_band = "Please choose from the list.";
   if (p.years_experience !== null && (!Number.isInteger(p.years_experience) || p.years_experience < 0 || p.years_experience > 60)) {
@@ -418,7 +419,7 @@ async function saveConsultantProfileInner(_prev: FormState, form: FormData): Pro
   // Any edit to a live profile goes back for review, so it must be complete.
   const submitting = form.get("intent") === "submit" || current?.profile_status === "live";
   const profile = readProfile(form);
-  const fieldErrors = profileErrors(profile, submitting, account.id);
+  const fieldErrors = profileErrors(profile, submitting, account.id, form);
   if (Object.keys(fieldErrors).length) return { error: "Please check the highlighted fields.", fieldErrors };
 
   const status = current?.profile_status ?? "draft";
@@ -494,6 +495,128 @@ async function createProfilePhotoUploadInner(file: { type: string; size: number 
   return { ok: true as const, path: data.path, token: data.token, publicUrl: bucket.getPublicUrl(data.path).data.publicUrl };
 }
 
+/* ---------- consultant attachments (CV, certificates, samples, testimonials) ---------- */
+
+type AttachmentResult = { ok: true; attachments: Attachment[] } | { ok: false; error: string };
+
+const NOT_READY = "Uploads aren’t switched on yet. Please try again later.";
+const filesFolder = (accountId: string) => `consultants/${accountId}/`;
+
+async function attachmentAction(run: () => Promise<AttachmentResult>): Promise<AttachmentResult> {
+  try {
+    return await run();
+  } catch (error) {
+    console.error("[account]", error);
+    return { ok: false, error: UNEXPECTED };
+  }
+}
+
+async function consultantForFiles() {
+  const account = await getCurrentAccount();
+  if (!account || account.role !== "consultant") return null;
+  const profile = await getConsultantProfile(account.id);
+  return profile ? { account, profile, attachments: profile.attachments ?? [] } : null;
+}
+
+async function storeAttachments(accountId: string, attachments: Attachment[]): Promise<AttachmentResult> {
+  const { error } = await db().from(ACCOUNT_TABLES.consultants).update({ attachments, updated_at: now() }).eq("account_id", accountId);
+  // PGRST204 / 42703: the attachments column isn't there yet (migration not run).
+  if (error) return { ok: false, error: error.code === "PGRST204" || error.code === "42703" ? NOT_READY : "Sorry, we couldn’t save that. Please try again." };
+  refresh();
+  return { ok: true, attachments };
+}
+
+const safeFileName = (name: string) =>
+  name
+    .normalize("NFKD")
+    .replace(/[^\w.\- ]+/g, "")
+    .replace(/\s+/g, "-")
+    .slice(-80) || "file";
+
+/** A one-time upload URL into the private bucket, under this consultant's folder. */
+export async function createAttachmentUpload(file: { kind: string; name: string; type: string; size: number }) {
+  try {
+    const me = await consultantForFiles();
+    if (!me) return { ok: false as const, error: "Please sign in again." };
+    if (!isAttachmentKind(file.kind)) return { ok: false as const, error: UNEXPECTED };
+    const ext = ATTACHMENT_TYPES[file.type];
+    if (!ext) return { ok: false as const, error: "Please choose a PDF, Word document or image (JPG, PNG, WebP)." };
+    if (file.size > ATTACHMENT_MAX_BYTES) return { ok: false as const, error: "Files must be smaller than 10 MB." };
+    const limits = [{ key: `file-upload:${me.account.id}`, max: 40, windowMinutes: 60 }];
+    if (await isLimited(limits)) return { ok: false as const, error: "Too many uploads. Please try again later." };
+    await recordAttempt(limits.map((l) => l.key));
+    const base = safeFileName(file.name).replace(/\.[a-z0-9]+$/i, "");
+    const path = `${filesFolder(me.account.id)}${file.kind}-${Date.now()}-${base}.${ext}`;
+    const { data, error } = await db().storage.from(FILES_BUCKET).createSignedUploadUrl(path);
+    if (error || !data) return { ok: false as const, error: /not found/i.test(error?.message ?? "") ? NOT_READY : "Upload failed. Please try again." };
+    return { ok: true as const, path: data.path, token: data.token };
+  } catch (error) {
+    console.error("[account]", error);
+    return { ok: false as const, error: "Upload failed. Please try again." };
+  }
+}
+
+/** Records an uploaded file, or a pasted link, on the profile. A new CV replaces the old one. */
+export async function saveAttachment(input: { kind: string; name: string; path?: string; url?: string }): Promise<AttachmentResult> {
+  return attachmentAction(async () => {
+    const me = await consultantForFiles();
+    if (!me) return { ok: false, error: "Please sign in again." };
+    const kind = input.kind as AttachmentKind;
+    const spec = ATTACHMENT_KINDS.find((k) => k.kind === kind);
+    if (!spec) return { ok: false, error: UNEXPECTED };
+    const item: Attachment = { id: crypto.randomUUID(), kind, name: String(input.name ?? "").trim().slice(0, 120), added_at: now() };
+    if (input.path) {
+      if (!input.path.startsWith(filesFolder(me.account.id))) return { ok: false, error: UNEXPECTED };
+      item.path = input.path;
+      item.name ||= input.path.split("/").pop() ?? "File";
+    } else {
+      const url = input.url ? normaliseUrl(String(input.url).trim()) : null;
+      if (!spec.links || !url) return { ok: false, error: "Please paste a full web link, e.g. https://…" };
+      item.url = url;
+      item.name ||= new URL(url).hostname;
+    }
+    let list = me.attachments;
+    let replaced: Attachment[] = [];
+    if (spec.max === 1) {
+      replaced = list.filter((a) => a.kind === kind);
+      list = list.filter((a) => a.kind !== kind);
+    } else if (list.filter((a) => a.kind === kind).length >= spec.max) {
+      return { ok: false, error: `You can add up to ${spec.max} ${spec.label.toLowerCase()}. Remove one first.` };
+    }
+    const result = await storeAttachments(me.account.id, [...list, item]);
+    const oldFiles = replaced.flatMap((a) => (a.path ? [a.path] : []));
+    if (result.ok && oldFiles.length) await db().storage.from(FILES_BUCKET).remove(oldFiles);
+    return result;
+  });
+}
+
+export async function deleteAttachment(id: string): Promise<AttachmentResult> {
+  return attachmentAction(async () => {
+    const me = await consultantForFiles();
+    if (!me) return { ok: false, error: "Please sign in again." };
+    const item = me.attachments.find((a) => a.id === id);
+    if (!item) return { ok: true, attachments: me.attachments };
+    const result = await storeAttachments(me.account.id, me.attachments.filter((a) => a.id !== id));
+    if (result.ok && item.path) await db().storage.from(FILES_BUCKET).remove([item.path]);
+    return result;
+  });
+}
+
+/** A short-lived link for the consultant to open one of their own files. */
+export async function openAttachment(id: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  try {
+    const me = await consultantForFiles();
+    const item = me?.attachments.find((a) => a.id === id);
+    if (!item) return { ok: false, error: "That file is no longer there." };
+    if (item.url) return { ok: true, url: item.url };
+    const { data, error } = await db().storage.from(FILES_BUCKET).createSignedUrl(item.path as string, 120);
+    return error || !data ? { ok: false, error: "Couldn’t open the file. Please try again." } : { ok: true, url: data.signedUrl };
+  } catch (error) {
+    console.error("[account]", error);
+    return { ok: false, error: UNEXPECTED };
+  }
+}
+
 /* ---------- company profile ---------- */
 
 export async function saveCompanyProfile(prev: FormState, form: FormData): Promise<FormState> {
@@ -509,14 +632,14 @@ async function saveCompanyProfileInner(_prev: FormState, form: FormData): Promis
   const website = websiteRaw ? normaliseUrl(websiteRaw) : null;
   const phone = text(form, "phone", 30);
   const employeeCount = text(form, "employee_count", 40);
-  const city = text(form, "city", 80);
+  const city = readChoice(form, "city", 80);
   const fieldErrors: Record<string, string> = {};
   if (!companyName) fieldErrors.company_name = "Please enter your company name.";
   if (!contactName) fieldErrors.contact_name = "Please enter your name.";
   if (websiteRaw && !website) fieldErrors.website = "Please enter a web address, e.g. yourcompany.com";
   if (phone && !isPhone(phone)) fieldErrors.phone = "Please enter a valid phone number.";
   if (employeeCount && !EMPLOYEE_BANDS.includes(employeeCount as never)) fieldErrors.employee_count = "Please choose from the list.";
-  if (city && !CITIES.includes(city as never)) fieldErrors.city = "Please choose from the list.";
+  if (form.get("city") === "Other" && !city) fieldErrors.city = "Please type your city.";
   if (Object.keys(fieldErrors).length) return { error: "Please check the highlighted fields.", fieldErrors };
   const { error } = await db()
     .from(ACCOUNT_TABLES.companies)
@@ -524,7 +647,7 @@ async function saveCompanyProfileInner(_prev: FormState, form: FormData): Promis
       company_name: companyName,
       contact_name: contactName,
       website,
-      industry: nullable(text(form, "industry", 120)),
+      industry: nullable(readChoice(form, "industry", 120)),
       city: nullable(city),
       employee_count: nullable(employeeCount),
       contact_role: nullable(text(form, "contact_role", 120)),

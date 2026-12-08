@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createServiceClient } from "@/lib/supabase/admin";
+import type { Attachment } from "./attachments";
 import { ACCOUNT_COOKIE, passwordVersion, readAccountToken, type AccountRole } from "./session";
 
 export const ACCOUNT_TABLES = {
@@ -44,6 +45,8 @@ export type ConsultantProfile = {
   day_rate_band: string | null;
   availability: string | null;
   photo_url: string | null;
+  /** Missing until the 20261206 migration has run. */
+  attachments?: Attachment[];
   consent: boolean;
   profile_status: ProfileStatus;
   submitted_at: string | null;

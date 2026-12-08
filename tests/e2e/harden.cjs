@@ -71,9 +71,9 @@ async function cleanup() {
   await c.selectOption("#f-city", "Mumbai");
   await c.fill("#f-years_experience", "12");
   await c.selectOption("#f-expertise_1", "Executive Coaching");
-  await c.fill("#f-industries", "Hospitality");
+  await c.check("fieldset:has(legend:has-text('Industries')) label:has-text('Hospitality') input");
   await c.selectOption("#f-delivery_mode", { index: 1 });
-  await c.fill("#f-languages", "English");
+  await c.check("fieldset:has(legend:has-text('Languages')) label:has(span:text-is('English')) input");
   await c.fill("#f-bio", "Coach.");
   await c.check("input[name=consent]");
   await c.fill("#f-linkedin_url", "https://evil.example.com/x");
@@ -128,7 +128,8 @@ async function cleanup() {
   ok((await status(co)) === "Approved", "company approved");
 
   await a.click("[role=tab]:has-text('All')");
-  const [dl] = await Promise.all([a.waitForEvent("download"), a.click("button:has-text('Download CSV')")]);
+  await a.click("button:has-text('Download CSV')");
+  const [dl] = await Promise.all([a.waitForEvent("download"), a.click("dialog[open] button:text-is('Download')")]);
   const csv = require("fs").readFileSync(await dl.path(), "utf8");
   ok(csv.includes("company_name") && csv.includes("Example Hotels (test)"), "companies CSV downloads");
 

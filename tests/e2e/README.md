@@ -17,7 +17,7 @@ You need Google Chrome and a `.env.local` with the admin login and Supabase secr
 | Suite | Covers |
 | --- | --- |
 | `gate` | Company approval before login, adding accounts by hand |
-| `services` | Services of interest and account managers |
+| `profile` | Profile fields from Richa's 4 Dec review (Other choices, multi-select, day rates, files), CSV columns, account managers |
 | `harden` | Sessions, password changes, form validation |
 | `limits` | Login and sign-up limits |
 | `review` | Excel unhappy paths (including 300 rows), consent, pausing, CSV safety |

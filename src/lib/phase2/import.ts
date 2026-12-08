@@ -1,4 +1,4 @@
-import { CITIES, DAY_RATE_BANDS, DELIVERY_MODES, EMAIL_RE, EXPERTISE, SERVICES } from "./options";
+import { DAY_RATE_BANDS, DELIVERY_MODES, EMAIL_RE, LEGACY_DAY_RATE_BANDS, SERVICES } from "./options";
 import { isLinkedIn, isPhone, normaliseUrl } from "./validate";
 
 /** One consultant from the Excel template. */
@@ -83,17 +83,18 @@ export function rowProblem(r: ImportRow): string | null {
   if (!EMAIL_RE.test(r.email.toLowerCase())) return "Email isn’t valid";
   if (r.consent.toLowerCase() !== "yes") return "Consent isn’t marked Yes";
   if (r.phone && !isPhone(r.phone)) return "Phone number isn’t valid";
-  if (r.city && !CITIES.includes(r.city as never)) return `City “${r.city}” isn’t on the list`;
+  // City and expertise may be anything: the profile form offers "Other" for both.
+  if (r.city.length > 80) return "City is longer than 80 characters";
   for (const e of [r.expertise_1, r.expertise_2, r.expertise_3]) {
-    if (e && !EXPERTISE.includes(e as never)) return `Expertise “${e}” isn’t on the list`;
+    if (e.length > 80) return `Expertise “${e.slice(0, 30)}…” is longer than 80 characters`;
   }
   const years = Number(r.years_experience);
   if (r.years_experience && (!Number.isInteger(years) || years < 0 || years > 60)) return "Years of experience must be a whole number from 0 to 60";
   if (r.delivery_mode && !DELIVERY_MODES.includes(r.delivery_mode as never)) return `Delivery mode “${r.delivery_mode}” isn’t on the list`;
-  if (r.day_rate_band && !DAY_RATE_BANDS.includes(r.day_rate_band as never)) return `Day rate “${r.day_rate_band}” isn’t on the list`;
+  if (r.day_rate_band && !DAY_RATE_BANDS.includes(r.day_rate_band) && !LEGACY_DAY_RATE_BANDS.includes(r.day_rate_band)) return `Day rate “${r.day_rate_band}” isn’t on the list`;
   if (r.linkedin_url && !(normaliseUrl(r.linkedin_url) && isLinkedIn(normaliseUrl(r.linkedin_url) as string))) return "LinkedIn link isn’t valid";
   if (r.bio.length > 600) return "Bio is longer than 600 characters";
-  const unknown = splitServices(r.services).find((s) => !SERVICES.includes(s as never));
+  const unknown = splitServices(r.services).find((s) => !SERVICES.includes(s));
   if (unknown) return `Service “${unknown}” isn’t on the list`;
   return null;
 }
