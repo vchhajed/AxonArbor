@@ -17,6 +17,7 @@ You need Google Chrome and a `.env.local` with the admin login and Supabase secr
 | Suite | Covers |
 | --- | --- |
 | `gate` | Company approval before login, adding accounts by hand |
+| `requests` | Company requests: anonymised top 3, sourcing flag, interest, admin recommendation and emails (skips until the requests migration has run) |
 | `profile` | Profile fields from Richa's 4 Dec review (Other choices, multi-select, day rates, files), CSV columns, account managers |
 | `harden` | Sessions, password changes, form validation |
 | `limits` | Login and sign-up limits |
