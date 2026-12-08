@@ -292,8 +292,11 @@ export function AttachmentsSection({ initial }: { initial: Attachment[] }) {
                 >
                   <label className="flex-1">
                     <span className="sr-only">Link for {spec.label.toLowerCase()}</span>
+                    {/* Plain text: a link typed without https:// is fine, the server adds it (type="url" would silently block it) */}
                     <input
-                      type="url"
+                      type="text"
+                      inputMode="url"
+                      autoComplete="url"
                       name={`${spec.kind}_link`}
                       value={links[spec.kind] ?? ""}
                       onChange={(e) => setLinks((l) => ({ ...l, [spec.kind]: e.target.value }))}
