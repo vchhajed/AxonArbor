@@ -23,9 +23,6 @@ export const RPC = {
 } as const;
 
 export const MEDIA_BUCKET = "axon-arbor-media";
-
-/** Private: consultants' CVs, certificates and samples. Reached only through signed URLs. */
-export const FILES_BUCKET = "axon-arbor-consultant-files";
 export const MEDIA_FOLDER = "uploads";
 
 /** Cache tag on all published content; the admin's Publish action expires it. */

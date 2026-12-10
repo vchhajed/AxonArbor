@@ -2,18 +2,10 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import {
-  confirmCompanyEmail,
-  requestPasswordReset,
-  setPasswordFromLink,
-  signInAccount,
-  signUpCompany,
-  signUpConsultant,
-  type FormState,
-} from "@/app/account-actions";
+import { signInAccount, signUpCompany, signUpConsultant, type FormState } from "@/app/account-actions";
 import { Button } from "@/components/ui/Button";
-import { CITIES, EMPLOYEE_BANDS, INDUSTRIES } from "@/lib/phase2/options";
-import { CheckboxField, ChoiceField, FormMessage, KeepValues, submitWithoutReset, Honeypot, SelectField, TextField } from "./fields";
+import { CITIES, EMPLOYEE_BANDS } from "@/lib/phase2/options";
+import { CheckboxField, FormMessage, KeepValues, submitWithoutReset, Honeypot, SelectField, TextField } from "./fields";
 
 const initial: FormState = { error: null };
 
@@ -28,69 +20,8 @@ export function SignInForm({ submitLabel = "Sign in" }: { submitLabel?: string }
         <Button type="submit" arrow disabled={pending}>
           {pending ? "Signing in…" : submitLabel}
         </Button>
-        <p className="text-base text-grey-600">
-          <Link href="/forgot-password" className="text-ink underline decoration-amber decoration-2 underline-offset-4">
-            Forgotten your password?
-          </Link>
-        </p>
       </form>
     </KeepValues>
-  );
-}
-
-export function ForgotPasswordForm() {
-  const [state, action, pending] = useActionState(requestPasswordReset, initial);
-  return (
-    <KeepValues values={state.values}>
-      <form action={action} onSubmit={submitWithoutReset(action)} noValidate className="max-w-md space-y-7">
-        <TextField name="email" label="Email" type="email" autoComplete="email" required />
-        <FormMessage error={state.error} ok={state.ok} />
-        <Button type="submit" arrow disabled={pending}>
-          {pending ? "Sending…" : "Send reset link"}
-        </Button>
-        <p className="text-base text-grey-600">
-          <Link href="/sign-in" className="text-ink underline decoration-amber decoration-2 underline-offset-4">
-            Back to sign in
-          </Link>
-        </p>
-      </form>
-    </KeepValues>
-  );
-}
-
-export function ConfirmEmailForm({ token }: { token: string }) {
-  const [state, action, pending] = useActionState(confirmCompanyEmail, initial);
-  return (
-    <form action={action} onSubmit={submitWithoutReset(action)} className="max-w-md space-y-7">
-      <input type="hidden" name="token" value={token} />
-      <FormMessage error={state.error} ok={state.ok} />
-      {!state.ok && (
-        <Button type="submit" arrow disabled={pending}>
-          {pending ? "Confirming…" : "Confirm my email"}
-        </Button>
-      )}
-    </form>
-  );
-}
-
-export function SetPasswordForm({ token }: { token: string }) {
-  const [state, action, pending] = useActionState(setPasswordFromLink, initial);
-  return (
-    <form action={action} onSubmit={submitWithoutReset(action)} noValidate className="max-w-md space-y-7">
-      <input type="hidden" name="token" value={token} />
-      <TextField
-        name="new_password"
-        label="New password"
-        type="password"
-        autoComplete="new-password"
-        required
-        hint="At least 10 characters, with letters and numbers."
-      />
-      <FormMessage error={state.error} />
-      <Button type="submit" arrow disabled={pending}>
-        {pending ? "Saving…" : "Set password"}
-      </Button>
-    </form>
   );
 }
 
@@ -155,9 +86,9 @@ export function CompanySignUpForm() {
         <fieldset className="grid gap-x-8 gap-y-7 sm:grid-cols-2">
           <legend className="mb-6 font-serif text-2xl">Your company</legend>
           <TextField name="company_name" label="Company name" autoComplete="organization" required error={fe.company_name} />
-          <TextField name="website" label="Website" type="url" autoComplete="url" error={fe.website} />
-          <ChoiceField name="industry" label="Industry" options={INDUSTRIES} otherLabel="Your industry" />
-          <ChoiceField name="city" label="Head office" options={CITIES} error={fe.city} otherLabel="Your city, e.g. Indore or Dubai" />
+          <TextField name="website" label="Website" type="url" autoComplete="url" />
+          <TextField name="industry" label="Industry" hint="e.g. Hospitality, BFSI, Manufacturing" />
+          <SelectField name="city" label="Head office" options={CITIES} error={fe.city} />
           <SelectField name="employee_count" label="Number of employees" options={EMPLOYEE_BANDS} error={fe.employee_count} />
         </fieldset>
         <fieldset className="grid gap-x-8 gap-y-7 sm:grid-cols-2">
@@ -173,7 +104,7 @@ export function CompanySignUpForm() {
             error={fe.email}
             hint="Your company address. Personal addresses (Gmail, Yahoo, Outlook…) can’t be used."
           />
-          <TextField name="phone" label="Phone" type="tel" autoComplete="tel" error={fe.phone} />
+          <TextField name="phone" label="Phone" type="tel" autoComplete="tel" />
           <TextField
             name="password"
             label="Password"
