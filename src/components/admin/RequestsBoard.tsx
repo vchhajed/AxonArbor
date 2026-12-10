@@ -5,6 +5,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { refreshSuggestions, updateRequest } from "@/app/admin/request-actions";
 import type { RequestStatus } from "@/lib/requests/data";
 import type { AdminRequestRow, NamedConsultant } from "@/lib/requests/admin";
+import { neededExpertise } from "@/lib/requests/match";
 import { AdminButton, formatDate, Toast } from "./ui";
 
 type Tab = "open" | "sourcing" | "done" | "all";
@@ -151,7 +152,7 @@ export function RequestsBoard({ rows, consultants, live }: { rows: AdminRequestR
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return rows.filter(
-      (r) => inTab(r, tab) && (!q || [r.topic, r.expertise, r.company?.company_name, r.email, r.city].some((v) => v?.toLowerCase().includes(q))),
+      (r) => inTab(r, tab) && (!q || [r.topic, ...neededExpertise(r), r.company?.company_name, r.email, r.city].some((v) => v?.toLowerCase().includes(q))),
     );
   }, [rows, tab, query]);
 
@@ -207,7 +208,7 @@ export function RequestsBoard({ rows, consultants, live }: { rows: AdminRequestR
                   <span className="min-w-0 flex-1 basis-full sm:basis-0">
                     <span className="block truncate font-medium">{r.topic}</span>
                     <span className="block truncate text-sm text-grey-500">
-                      {r.company?.company_name ?? r.email} · {r.expertise}
+                      {r.company?.company_name ?? r.email} · {neededExpertise(r).join(", ")}
                     </span>
                   </span>
                   <span
@@ -229,8 +230,8 @@ export function RequestsBoard({ rows, consultants, live }: { rows: AdminRequestR
                       <Detail label="Phone" value={r.company?.phone} />
                       <Detail label="Account manager" value={r.company?.account_manager ?? "Not assigned"} />
                       <Detail label="Company industry" value={r.company?.industry} />
-                      <Detail label="Area" value={r.expertise} />
-                      <Detail label="Delivery" value={[r.delivery_mode, r.city].filter(Boolean).join(" · ")} />
+                      <Detail label="Expertise needed" value={neededExpertise(r).join(", ")} />
+                      <Detail label="Delivery mode · city" value={[r.delivery_mode, r.city].filter(Boolean).join(" · ")} />
                       <Detail label="Dates" value={r.preferred_dates} />
                       <Detail label="Participants" value={r.participants} />
                       <Detail label="Seniority" value={r.seniority} />

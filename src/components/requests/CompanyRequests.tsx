@@ -3,10 +3,11 @@
 import { useActionState, useState, useTransition } from "react";
 import type { FormState } from "@/app/account-actions";
 import { cancelRequest, postRequest, toggleInterest } from "@/app/request-actions";
-import { ChoiceField, FormMessage, KeepValues, MultiChoiceField, SelectField, submitWithoutReset, TextField } from "@/components/accounts/fields";
+import { ChoiceField, ComboField, FormMessage, KeepValues, MultiChoiceField, SelectField, submitWithoutReset, TextField } from "@/components/accounts/fields";
 import { Button } from "@/components/ui/Button";
 import { CITIES, DAY_RATE_BANDS, DELIVERY_MODES, EXPERTISE, LANGUAGES, PARTICIPANT_BANDS, SENIORITY } from "@/lib/phase2/options";
 import type { AnonymousConsultant, CompanyRequest, RequestStatus } from "@/lib/requests/data";
+import { neededExpertise } from "@/lib/requests/match";
 
 const initial: FormState = { error: null };
 
@@ -19,26 +20,41 @@ export function RequestForm() {
       <form key={state.ok ?? "form"} action={action} onSubmit={submitWithoutReset(action)} noValidate className="space-y-10">
         <fieldset className="grid gap-x-8 gap-y-7 sm:grid-cols-2">
           <legend className="mb-6 font-serif text-2xl">What do you need?</legend>
-          <ChoiceField name="expertise" label="Area" required options={EXPERTISE} error={fe.expertise} otherLabel="What you need, e.g. Storytelling" />
-          <TextField name="topic" label="The programme in a line" required maxLength={160} error={fe.topic} hint="e.g. Two-day leadership offsite for new managers" />
+          <ComboField
+            name="expertise"
+            label="Expertise needed"
+            required
+            multiple
+            options={EXPERTISE}
+            error={fe.expertise}
+            hint="Tick all that apply, from the same list consultants choose from. Not on it? Type it and press Enter."
+          />
+          <TextField
+            name="topic"
+            label="Training title"
+            required
+            maxLength={160}
+            error={fe.topic}
+            hint="A short name for the session, e.g. Two-day leadership workshop for new managers"
+          />
           <TextField
             name="details"
-            label="Anything else we should know (optional)"
+            label="More details (optional)"
             multiline
             rows={4}
             maxLength={1500}
-            hint="Goals, the group, what has or hasn’t worked before."
+            hint="What you want people to get out of it, who will attend, and anything that has or hasn’t worked before."
             className="sm:col-span-2"
           />
         </fieldset>
         <fieldset className="grid gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-3">
           <legend className="mb-6 font-serif text-2xl">Format</legend>
-          <SelectField name="delivery_mode" label="Delivery" options={DELIVERY_MODES} error={fe.delivery_mode} placeholder="Either is fine" />
-          <ChoiceField name="where" label="Where (for in person)" options={CITIES} error={fe.where} otherLabel="City, e.g. Indore or Dubai" />
+          <SelectField name="delivery_mode" label="Delivery mode" options={DELIVERY_MODES} error={fe.delivery_mode} placeholder="Either is fine" />
+          <ChoiceField name="where" label="City" options={CITIES} error={fe.where} hint="Where the session will take place. Needed if it’s in person." />
           <TextField name="preferred_dates" label="Preferred dates" maxLength={120} hint="e.g. Second half of January" />
           <SelectField name="participants" label="Number of participants" options={PARTICIPANT_BANDS} error={fe.participants} />
-          <ChoiceField name="language" label="Language" options={LANGUAGES} error={fe.language} placeholder="Any" otherLabel="Language" />
-          <SelectField name="budget_band" label="Budget for the facilitator" options={DAY_RATE_BANDS} error={fe.budget_band} hint="Per day. Only Axon Arbor sees this." />
+          <ChoiceField name="language" label="Language" options={LANGUAGES} error={fe.language} placeholder="Any" />
+          <SelectField name="budget_band" label="Budget per day" options={DAY_RATE_BANDS} error={fe.budget_band} hint="What you can pay the consultant per day. Only Axon Arbor sees this." />
           <MultiChoiceField name="seniority" label="Participants’ seniority" options={SENIORITY} otherLabel="Other, e.g. Sales team" className="sm:col-span-2 lg:col-span-3" />
         </fieldset>
         <FormMessage error={state.error} ok={state.ok} />
@@ -142,7 +158,7 @@ export function RequestList({ items }: { items: { request: CompanyRequest; sugge
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0">
                 <p className="eyebrow text-grey-500">
-                  {request.expertise} · posted {new Date(request.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                  {neededExpertise(request).join(", ")} · posted {new Date(request.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
                 </p>
                 <h3 className="mt-2 font-serif text-2xl">{request.topic}</h3>
               </div>

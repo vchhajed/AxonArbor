@@ -29,7 +29,7 @@ import {
 import { SESSION_COOKIE as ADMIN_COOKIE } from "@/lib/admin/session";
 import { companyRequestReceived, consultantWelcome, passwordReset } from "@/lib/email/messages";
 import { emailsEnabled, sendEmail, siteOrigin } from "@/lib/email/send";
-import { readChoice, readMulti } from "@/lib/phase2/choices";
+import { readChoice, readList, readMulti } from "@/lib/phase2/choices";
 import { DAY_RATE_BANDS, DELIVERY_MODES, EMAIL_RE, emailDomain, EMPLOYEE_BANDS, INDUSTRIES, isWorkEmail, LANGUAGES } from "@/lib/phase2/options";
 import { isLinkedIn, isPhone, normaliseUrl } from "@/lib/phase2/validate";
 import { clearAttempts, clientIp, isLimited, recordAttempt } from "@/lib/security/rate-limit";
@@ -355,9 +355,7 @@ const photoPrefix = (accountId: string) => `${SUPABASE_URL}/storage/v1/object/pu
 const photoPath = (url: string) => url.split(`/object/public/${MEDIA_BUCKET}/`)[1];
 
 function readProfile(form: FormData) {
-  const expertise = [readChoice(form, "expertise_1"), readChoice(form, "expertise_2"), readChoice(form, "expertise_3")]
-    .filter(Boolean)
-    .filter((e, i, all) => all.indexOf(e) === i);
+  const expertise = readList(form, "expertise");
   const years = text(form, "years_experience", 3);
   const linkedin = text(form, "linkedin_url", 300);
   return {
@@ -385,9 +383,6 @@ function profileErrors(p: ReturnType<typeof readProfile>, submitting: boolean, a
   if (p.phone && !isPhone(p.phone)) e.phone = "Please enter a valid phone number.";
   // "Other" chosen but nothing typed
   if (form.get("city") === "Other" && !p.city) e.city = "Please type your city.";
-  for (const n of [1, 2, 3]) {
-    if (form.get(`expertise_${n}`) === "Other" && !readChoice(form, `expertise_${n}`)) e[`expertise_${n}`] = "Please type your expertise.";
-  }
   if (p.delivery_mode && !DELIVERY_MODES.includes(p.delivery_mode as never)) e.delivery_mode = "Please choose from the list.";
   if (p.day_rate_band && !DAY_RATE_BANDS.includes(p.day_rate_band as never)) e.day_rate_band = "Please choose from the list.";
   if (p.years_experience !== null && (!Number.isInteger(p.years_experience) || p.years_experience < 0 || p.years_experience > 60)) {
@@ -400,7 +395,7 @@ function profileErrors(p: ReturnType<typeof readProfile>, submitting: boolean, a
   if (submitting) {
     for (const key of REQUIRED_PROFILE_FIELDS) {
       const v = p[key];
-      if (v === null || v === "" || (Array.isArray(v) && v.length === 0)) e[key === "expertise" ? "expertise_1" : key] = "Required before you submit.";
+      if (v === null || v === "" || (Array.isArray(v) && v.length === 0)) e[key] = "Required before you submit.";
     }
     if (!p.consent) e.consent = "Please agree so we can share your profile with companies.";
   }
