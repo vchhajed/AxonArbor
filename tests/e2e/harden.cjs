@@ -1,4 +1,4 @@
-const { db, launch } = require("./lib.cjs");
+const { db, launch, pick } = require("./lib.cjs");
 const base = process.env.BASE;
 const CE = "e2e.consultant@example-test.in", ME = "e2e.manager@example-test.in";
 let fails = 0;
@@ -68,9 +68,9 @@ async function cleanup() {
 
   // tampered photo and non-LinkedIn link
   await c.fill("#f-phone", "+91 98765 43210");
-  await c.selectOption("#f-city", "Mumbai");
+  await pick(c, "city", "Mumbai");
   await c.fill("#f-years_experience", "12");
-  await c.selectOption("#f-expertise_1", "Executive Coaching");
+  await pick(c, "expertise", "Executive Coaching");
   await c.check("fieldset:has(legend:has-text('Industries')) label:has-text('Hospitality') input");
   await c.selectOption("#f-delivery_mode", { index: 1 });
   await c.check("fieldset:has(legend:has-text('Languages')) label:has(span:text-is('English')) input");

@@ -10,7 +10,9 @@ export type RequestStatus = "new" | "sourcing" | "in_progress" | "recommended" |
 export type CompanyRequest = {
   id: string;
   company_account_id: string;
+  /** The first area asked for; `expertise_list` has them all (see neededExpertise). */
   expertise: string;
+  expertise_list?: string[];
   topic: string;
   details: string | null;
   delivery_mode: string | null;

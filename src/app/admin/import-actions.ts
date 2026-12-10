@@ -50,7 +50,7 @@ export async function importConsultants(rows: ImportRow[]): Promise<{ ok: true; 
       full_name: r.full_name.slice(0, 120),
       phone: nullable(r.phone),
       city: nullable(r.city),
-      expertise: [...new Set([r.expertise_1, r.expertise_2, r.expertise_3].filter(Boolean))],
+      expertise: [...new Set([r.expertise_1, r.expertise_2, ...splitServices(r.expertise_3)].filter(Boolean))],
       years_experience: r.years_experience === "" ? null : Number(r.years_experience),
       industries: nullable(r.industries.slice(0, 300)),
       delivery_mode: nullable(r.delivery_mode),

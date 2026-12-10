@@ -1,6 +1,6 @@
 // Consultant profile fields from Richa's 4 Dec review, the admin side of them, and account managers.
 const fs = require("node:fs");
-const { db, launch } = require("./lib.cjs");
+const { db, launch, pick } = require("./lib.cjs");
 const base = process.env.BASE;
 const CE = "e2e.consultant@example-test.in", ME = "e2e.manager@example-test.in";
 let fails = 0;
@@ -22,18 +22,20 @@ const group = (name) => `fieldset:has(legend:has-text('${name}'))`;
   await c.click("button[type=submit]");
   await c.waitForURL("**/account");
 
-  // services are gone; expertise is three lists in alphabetical order
+  // services are gone; expertise is one dropdown, alphabetical, with a box to search or add
   ok((await c.locator("text=Services you’re interested in").count()) === 0, "services question removed");
-  const options = (await c.locator("#f-expertise_1 option").allInnerTexts()).slice(1, -1);
-  ok(options.join("|") === [...options].sort((x, y) => x.localeCompare(y, "en")).join("|"), "expertise list is alphabetical");
-  ok((await c.locator("#f-expertise_1 option").last().innerText()) === "Other…", "expertise offers Other, last");
+  await c.click("#f-expertise");
+  const options = await c.locator("#f-expertise-list li label").allInnerTexts();
+  ok(options.length > 30 && options.join("|") === [...options].sort((x, y) => x.localeCompare(y, "en")).join("|"), "expertise list is alphabetical");
+  await c.fill("#f-expertise-search", "leader");
+  ok((await c.locator("#f-expertise-list li label").allInnerTexts()).every((o) => o.toLowerCase().includes("leader")), "typing filters the expertise list");
+  await c.press("#f-expertise-search", "Escape");
 
-  // Other city and expertise, several industries and languages, the new day-rate bands
-  await c.selectOption("#f-city", "Other");
-  await c.fill("#f-city_other", "Indore");
-  await c.selectOption("#f-expertise_1", "Leadership Development");
-  await c.selectOption("#f-expertise_2", "Other");
-  await c.fill("#f-expertise_2_other", "Storytelling for Leaders");
+  // a city and several expertise not on the lists, several industries and languages, the new day-rate bands
+  await pick(c, "city", "Indore");
+  await pick(c, "expertise", "Leadership Development", "Storytelling for Leaders", "Executive Coaching");
+  ok((await c.locator("[aria-label='Areas of expertise: selected'] li").count()) === 3, "three expertise chosen in one dropdown");
+  await c.click("button[aria-label='Remove Executive Coaching']");
   await c.check(`${group("Industries")} label:has-text('Hospitality') input`);
   await c.check(`${group("Industries")} label:has-text('IT & Software') input`);
   await c.fill("#f-industries_other", "Space Tech");
@@ -45,7 +47,7 @@ const group = (name) => `fieldset:has(legend:has-text('${name}'))`;
   await c.selectOption("#f-day_rate_band", "₹15,000–25,000 / day");
   await c.click("button[value=save]");
   await c.waitForSelector("text=Draft saved");
-  ok((await c.inputValue("#f-city_other")) === "Indore", "typed city kept after saving");
+  ok((await c.innerText("#f-city")) === "Indore", "typed city kept after saving");
 
   const { data: p } = await db.from("axon_arbor_consultant_profiles").select("city, expertise, industries, languages, day_rate_band").eq("full_name", "Profile Tester (test)").single();
   ok(p.city === "Indore", `city saved: ${p.city}`);
@@ -56,17 +58,24 @@ const group = (name) => `fieldset:has(legend:has-text('${name}'))`;
 
   await c.reload();
   await c.waitForSelector("text=Signed in as");
-  ok((await c.inputValue("#f-city")) === "Other" && (await c.inputValue("#f-city_other")) === "Indore", "typed city shows as Other after a reload");
-  ok((await c.inputValue("#f-expertise_2_other")) === "Storytelling for Leaders", "typed expertise shows after a reload");
+  ok((await c.innerText("#f-city")) === "Indore", "typed city shows after a reload");
+  ok((await c.locator("[aria-label='Areas of expertise: selected']").innerText()).includes("Storytelling for Leaders"), "typed expertise shows after a reload");
+  await c.click("#f-city");
+  ok((await c.locator("#f-city-list label:has-text('Indore') input").isChecked()), "typed city joins the dropdown list, ticked");
+  await c.press("#f-city-search", "Escape");
   ok(await c.locator(`${group("Industries")} label:has-text('IT & Software') input`).isChecked(), "ticked industry stays ticked");
   ok((await c.inputValue("#f-languages_other")) === "French", "typed language shows after a reload");
 
-  // Other with nothing typed is caught
-  await c.selectOption("#f-expertise_3", "Other");
+  // submitting with no expertise is caught
+  await c.click("#f-expertise");
+  await c.click("#f-expertise-list button:text-is('Clear')");
+  await c.press("#f-expertise-search", "Escape");
+  await c.click("button[value=submit]");
+  await c.waitForSelector("#f-expertise-error");
+  ok(true, "expertise is required to submit");
+  await pick(c, "expertise", "Leadership Development", "Storytelling for Leaders");
   await c.click("button[value=save]");
-  await c.waitForSelector("#f-expertise_3-error");
-  ok(true, "Other with nothing typed asks for a value");
-  await c.selectOption("#f-expertise_3", "");
+  await c.waitForSelector("text=Draft saved");
 
   // attachments: only when the 20261206 migration has run
   const { error: noColumn } = await db.from("axon_arbor_consultant_profiles").select("attachments").limit(1);
@@ -88,9 +97,8 @@ const group = (name) => `fieldset:has(legend:has-text('${name}'))`;
 
   await co.goto(base + "/join/company");
   await co.fill("#f-company_name", "Manager Hotels (test)");
-  await co.selectOption("#f-industry", "Hospitality");
-  await co.selectOption("#f-city", "Other");
-  await co.fill("#f-city_other", "Dubai");
+  await pick(co, "industry", "Hospitality");
+  await pick(co, "city", "Dubai");
   await co.fill("#f-contact_name", "Rahul Mehta");
   await co.fill("#f-email", ME);
   await co.fill("#f-password", "testpass123");

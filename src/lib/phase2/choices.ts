@@ -24,3 +24,12 @@ export function readMulti(form: FormData, name: string, options: readonly string
   const all = [...ticked, ...typed].filter((v, i, list) => list.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === i);
   return all.join(", ").slice(0, max);
 }
+
+/** The values of a ComboField with `multiple`: one per line, without duplicates. */
+export function readList(form: FormData, name: string, maxEach = 80, maxItems = 15): string[] {
+  const all = String(form.get(name) ?? "")
+    .split("\n")
+    .map((s) => s.trim().slice(0, maxEach))
+    .filter(Boolean);
+  return all.filter((v, i) => all.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === i).slice(0, maxItems);
+}

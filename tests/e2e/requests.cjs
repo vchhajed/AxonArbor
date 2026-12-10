@@ -1,6 +1,6 @@
 // Phase 3: a company posts a request, sees an anonymised top 3, and Axon Arbor recommends one.
 const fs = require("fs");
-const { db, launch } = require("./lib.cjs");
+const { db, launch, pick } = require("./lib.cjs");
 const base = process.env.BASE, log = process.env.MOCK_EMAIL_LOG;
 const CO = "e2e.req.company@example-test.in";
 const PASSWORD = "testpass123";
@@ -46,7 +46,7 @@ async function liveConsultant(email, name, profile) {
   // an approved company
   await co.goto(base + "/join/company");
   await co.fill("#f-company_name", "Request Hotels (test)");
-  await co.selectOption("#f-industry", "Hospitality");
+  await pick(co, "industry", "Hospitality");
   await co.fill("#f-contact_name", "Meera Shah");
   await co.fill("#f-email", CO);
   await co.fill("#f-password", PASSWORD);
@@ -67,10 +67,10 @@ async function liveConsultant(email, name, profile) {
   await co.waitForSelector("#f-topic-error");
   ok((await co.locator("#f-expertise-error").count()) === 1, "area and topic are required");
 
-  await co.selectOption("#f-expertise", "Executive Coaching");
+  await pick(co, "expertise", "Executive Coaching");
   await co.fill("#f-topic", "Coaching for new hotel GMs (test)");
   await co.selectOption("#f-delivery_mode", "In person");
-  await co.selectOption("#f-where", "Mumbai");
+  await pick(co, "where", "Mumbai");
   await co.selectOption("#f-participants", "2–10");
   await co.selectOption("#f-budget_band", "₹25,000–50,000 / day");
   await co.check("fieldset:has(legend:has-text('seniority')) label:has-text('Senior leaders') input");
@@ -94,8 +94,7 @@ async function liveConsultant(email, name, profile) {
   ok(req.interested_consultant_ids.includes(best) && req.status === "new", "interest recorded for the account manager");
 
   // a need nobody can meet is flagged for sourcing
-  await co.selectOption("#f-expertise", "Other");
-  await co.fill("#f-expertise_other", "Underwater Basket Weaving");
+  await pick(co, "expertise", "Underwater Basket Weaving");
   await co.fill("#f-topic", "Basket weaving offsite (test)");
   await co.click("button:has-text('Find consultants')");
   await co.waitForSelector("text=Axon Arbor will find the right person");
@@ -104,6 +103,17 @@ async function liveConsultant(email, name, profile) {
   await wait(1500);
   ok(sent(CO, "received your request").length === 2, "company gets a confirmation for each request");
   ok(emails().filter((e) => e.subject.startsWith("New request from Request Hotels")).length === 2, "the team is alerted to each request");
+
+  // several areas: a match on any of them counts
+  await pick(co, "expertise", "Underwater Basket Weaving", "Power BI");
+  await co.fill("#f-topic", "Dashboards for the finance team (test)");
+  await co.click("button:has-text('Find consultants')");
+  const several = co.locator("li[aria-label='Dashboards for the finance team (test)']");
+  await several.waitFor();
+  ok((await several.locator("li:has(h4)").count()) === 1 && (await several.innerText()).includes("Power BI is their main expertise"), "a request for several areas matches on any of them");
+  const { error: noList } = await db.from("axon_arbor_requests").select("expertise_list").limit(1);
+  if (noList) console.log("SKIP every area shown: run supabase/migrations/20261210000000_axon_arbor_request_expertise_list.sql first");
+  else ok((await several.textContent()).includes("Underwater Basket Weaving, Power BI"), "the request shows every area asked for"); // textContent: the line is capitalised by CSS
 
   // admin recommends
   await a.goto(base + "/admin/login");

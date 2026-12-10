@@ -21,7 +21,8 @@ export type MatchableConsultant = {
 };
 
 export type RequestNeed = {
-  expertise: string;
+  /** Every area the company asked for; matching any of them counts. */
+  expertise: string[];
   topic: string;
   details: string | null;
   delivery_mode: string | null;
@@ -32,6 +33,10 @@ export type RequestNeed = {
 };
 
 export type Match = { consultant_id: string; score: number; reason: string };
+
+/** The areas a request asks for (`expertise_list` arrived later, so older rows have only `expertise`). */
+export const neededExpertise = (r: { expertise: string; expertise_list?: string[] | null }) =>
+  r.expertise_list?.length ? r.expertise_list : [r.expertise];
 
 /** Below this, a consultant isn't suggested; with nobody above it the request is flagged for sourcing. */
 export const MIN_SCORE = 40;
@@ -53,15 +58,16 @@ function bandRank(band: string | null): number | null {
 export function scoreConsultant(c: MatchableConsultant, need: RequestNeed): Match | null {
   let score = 0;
   const why: string[] = [];
-  const wanted = lower(need.expertise);
   const exp = c.expertise.map(lower);
+  const hits = need.expertise.filter((w) => exp.includes(lower(w)));
+  const main = hits.find((w) => lower(w) === exp[0]);
 
-  if (exp[0] === wanted) {
-    score += 55;
-    why.push(`${need.expertise} is their main expertise`);
-  } else if (exp.includes(wanted)) {
-    score += 45;
-    why.push(`${need.expertise} expert`);
+  // Any area asked for counts; their main one counts most, and each further area adds a little.
+  if (hits.length) {
+    score += (main ? 55 : 45) + Math.min(hits.length - 1, 2) * 5;
+    const others = hits.filter((w) => w !== main);
+    if (main) why.push(`${main} is their main expertise${others.length ? `, also ${others.join(" and ")}` : ""}`);
+    else why.push(`${hits.join(" and ")} expert`);
   }
 
   // The words of the brief that appear in their expertise, bio or certifications
