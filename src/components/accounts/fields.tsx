@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, startTransition, useContext, useState, type FormEvent, type ReactNode } from "react";
-import { OTHER, splitList } from "@/lib/phase2/options";
+import { createContext, startTransition, useContext, useEffect, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
+import { splitList } from "@/lib/phase2/options";
 
 /**
  * Submits through the action without React's automatic form reset, so a
@@ -87,7 +87,39 @@ export function TextField({
     className: `${control} ${base.error ? "border-b-2 border-ink" : "border-grey-300"}`,
   };
   return (
-    <Wrap {...base}>{multiline ? <textarea rows={rows} {...props} className={`${props.className} resize-y`} /> : <input type={type} {...props} />}</Wrap>
+    <Wrap {...base}>
+      {multiline ? (
+        <textarea rows={rows} {...props} className={`${props.className} resize-y`} />
+      ) : type === "password" ? (
+        <PasswordInput {...props} />
+      ) : (
+        <input type={type} {...props} />
+      )}
+    </Wrap>
+  );
+}
+
+/** A password box with an eye button to show or hide what's typed. */
+export function PasswordInput({ className, ...props }: Omit<ComponentProps<"input">, "type">) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="relative">
+      <input {...props} type={shown ? "text" : "password"} className={`${className ?? ""} pr-12`} />
+      <button
+        type="button"
+        onClick={() => setShown((s) => !s)}
+        aria-label={shown ? "Hide password" : "Show password"}
+        aria-pressed={shown}
+        aria-controls={props.id}
+        className="absolute inset-y-0 right-0 mt-2 flex w-11 items-center justify-center text-grey-600 hover:text-ink focus-visible:text-ink"
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+          <circle cx="12" cy="12" r="3" />
+          {shown && <path d="M3 3l18 18" />}
+        </svg>
+      </button>
+    </div>
   );
 }
 
@@ -121,61 +153,176 @@ export function SelectField({
 }
 
 /**
- * A list to choose from, plus "Other" which opens a box to type in. A stored
- * value that isn't on the list shows as "Other" with the value filled in.
+ * A dropdown with a box at the top to search the list or add something that
+ * isn't on it (type it and press Enter); added values join the list. With
+ * `multiple`, tick any number; otherwise choosing one closes it. Posts one
+ * hidden field: the value, or for `multiple` the values one per line.
  */
-export function ChoiceField({
+export function ComboField({
   options,
   defaultValue,
+  multiple,
   placeholder = "Choose…",
-  otherLabel = "Please specify",
+  max = 80,
   ...base
-}: Base & { options: readonly string[]; defaultValue?: string | null; placeholder?: string; otherLabel?: string }) {
-  const stored = defaultValue ?? "";
-  const listed = !stored || options.includes(stored);
-  const choice = useSubmitted(base.name, listed ? stored : OTHER);
-  const typed = useSubmitted(`${base.name}_other`, listed ? "" : stored);
-  const [current, setCurrent] = useState(choice);
+}: Base & { options: readonly string[]; defaultValue?: string | readonly string[] | null; multiple?: boolean; placeholder?: string; max?: number }) {
+  const { name, label, required, error, hint } = base;
+  const initial = useSubmitted(name, Array.isArray(defaultValue) ? defaultValue.join("\n") : (defaultValue as string | null | undefined));
+  const [values, setValues] = useState(() => String(initial).split("\n").map((v) => v.trim()).filter(Boolean));
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    search.current?.focus();
+    const away = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const has = (v: string) => values.some((x) => same(x, v));
+  const list = [...options, ...values.filter((v) => !options.some((o) => same(o, v)))];
+  const typed = query.trim();
+  const shown = typed ? list.filter((o) => o.toLowerCase().includes(typed.toLowerCase())) : list;
+  const listed = list.find((o) => same(o, typed));
+
+  function close() {
+    setOpen(false);
+    setQuery("");
+    trigger.current?.focus();
+  }
+  function pick(v: string) {
+    if (!multiple) {
+      setValues([v]);
+      close();
+    } else setValues((cur) => (cur.some((x) => same(x, v)) ? cur.filter((x) => !same(x, v)) : [...cur, v]));
+  }
+  function add() {
+    if (!typed) return;
+    const v = listed ?? typed.slice(0, max);
+    if (!multiple) return pick(v);
+    if (!has(v)) setValues((cur) => [...cur, v]);
+    setQuery("");
+  }
+
+  const summary = values.length === 0 ? placeholder : multiple ? `${values.length} selected` : values[0];
   return (
-    <div className={base.className}>
+    <div
+      ref={root}
+      className={`relative ${base.className ?? ""}`}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && open) {
+          e.stopPropagation();
+          close();
+        }
+      }}
+    >
       <Wrap {...base} className={undefined}>
-        <select
-          id={`f-${base.name}`}
-          name={base.name}
-          required={base.required}
-          defaultValue={choice}
-          onChange={(e) => setCurrent(e.target.value)}
-          aria-invalid={base.error ? true : undefined}
-          aria-describedby={describedBy(base.name, base.error, base.hint)}
-          className={`${control} ${base.error ? "border-b-2 border-ink" : "border-grey-300"}`}
+        <button
+          ref={trigger}
+          type="button"
+          id={`f-${name}`}
+          aria-expanded={open}
+          aria-controls={`f-${name}-list`}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(name, error, hint)}
+          onClick={() => (open ? close() : setOpen(true))}
+          className={`${control} flex items-center justify-between gap-3 text-left ${error ? "border-b-2 border-ink" : "border-grey-300"}`}
         >
-          <option value="">{placeholder}</option>
-          {options.map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
-          <option value={OTHER}>Other…</option>
-        </select>
+          <span className={values.length ? "" : "text-grey-500"}>{summary}</span>
+          <svg aria-hidden="true" viewBox="0 0 12 12" className={`size-3 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}>
+            <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
+          </svg>
+        </button>
       </Wrap>
-      {current === OTHER && (
-        <div className="mt-4">
-          <label htmlFor={`f-${base.name}_other`} className="sr-only">
-            {base.label}: {otherLabel}
-          </label>
-          <input
-            id={`f-${base.name}_other`}
-            name={`${base.name}_other`}
-            defaultValue={typed}
-            maxLength={80}
-            placeholder={otherLabel}
-            className={`${control} border-grey-300`}
-          />
+      <input type="hidden" name={name} value={values.join("\n")} />
+      {open && (
+        <div id={`f-${name}-list`} className="absolute inset-x-0 z-30 mt-1 border border-grey-300 bg-paper shadow-lg">
+          <div className="border-b border-grey-200 px-3 pt-2 pb-3">
+            <label htmlFor={`f-${name}-search`} className="sr-only">
+              {label}: search, or type your own and press Enter
+            </label>
+            <input
+              ref={search}
+              id={`f-${name}-search`}
+              value={query}
+              maxLength={max}
+              autoComplete="off"
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  add();
+                }
+              }}
+              placeholder="Search, or type your own and press Enter"
+              className="block w-full border-0 border-b border-grey-300 bg-transparent px-0 py-2 text-base text-ink placeholder:text-grey-400 focus:border-ink focus:outline-none"
+            />
+            {typed && !listed && (
+              <button type="button" onClick={add} className="mt-2 text-sm text-ink underline decoration-amber decoration-2 underline-offset-4">
+                Add “{typed}”
+              </button>
+            )}
+          </div>
+          <ul className="max-h-64 overflow-y-auto py-1">
+            {shown.map((o) => (
+              <li key={o}>
+                <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm text-grey-700 hover:bg-grey-50">
+                  <input
+                    type={multiple ? "checkbox" : "radio"}
+                    checked={has(o)}
+                    onChange={() => pick(o)}
+                    onClick={() => !multiple && has(o) && close()}
+                    className="size-4 shrink-0 accent-black"
+                  />
+                  {o}
+                </label>
+              </li>
+            ))}
+            {shown.length === 0 && <li className="px-3 py-2 text-sm text-grey-500">Not on the list. Press Enter to add it.</li>}
+          </ul>
+          {(multiple || (!required && values.length > 0)) && (
+            <div className="flex justify-between border-t border-grey-200 px-3 py-2 text-sm">
+              {!multiple || values.length > 0 ? (
+                <button type="button" onClick={() => setValues([])} className="text-grey-600 underline underline-offset-4 hover:text-ink">
+                  Clear
+                </button>
+              ) : (
+                <span />
+              )}
+              {multiple && (
+                <button type="button" onClick={close} className="font-medium text-ink underline decoration-amber decoration-2 underline-offset-4">
+                  Done
+                </button>
+              )}
+            </div>
+          )}
         </div>
+      )}
+      {multiple && values.length > 0 && (
+        <ul aria-label={`${label}: selected`} className="mt-3 flex flex-wrap gap-2">
+          {values.map((v) => (
+            <li key={v} className="flex items-center gap-1 border border-grey-300 py-1 pr-1 pl-3 text-sm text-ink">
+              {v}
+              <button type="button" onClick={() => pick(v)} aria-label={`Remove ${v}`} className="px-1.5 text-grey-500 hover:text-ink">
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
 }
+
+/** Choose one from a list, or type your own: a single-choice ComboField. */
+export const ChoiceField = (props: Omit<Parameters<typeof ComboField>[0], "multiple">) => <ComboField {...props} />;
 
 /** Tick any number of options, and type others (comma-separated). Stored as one ", "-joined string. */
 export function MultiChoiceField({

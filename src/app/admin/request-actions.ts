@@ -6,6 +6,7 @@ import { ACCOUNT_TABLES, type CompanyProfile } from "@/lib/accounts/data";
 import { requestRecommended } from "@/lib/email/messages";
 import { sendEmail, siteOrigin } from "@/lib/email/send";
 import { REQUESTS_TABLE, suggest, type CompanyRequest, type RequestStatus } from "@/lib/requests/data";
+import { neededExpertise } from "@/lib/requests/match";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -73,7 +74,7 @@ export async function refreshSuggestions(id: string): Promise<Result> {
   if (!data) return { ok: false, error: "This request no longer exists. Please refresh." };
   const r = data as CompanyRequest;
   const { data: company } = await db.from(ACCOUNT_TABLES.companies).select("industry").eq("account_id", r.company_account_id).maybeSingle();
-  const matches = await suggest({ ...r, industry: (company?.industry as string | null) ?? null });
+  const matches = await suggest({ ...r, expertise: neededExpertise(r), industry: (company?.industry as string | null) ?? null });
   const status = r.status === "sourcing" && matches.length ? "new" : r.status === "new" && !matches.length ? "sourcing" : r.status;
   const { error } = await db.from(REQUESTS_TABLE).update({ matches, status, updated_at: now() }).eq("id", id);
   return error ? { ok: false, error: "Couldn’t update the suggestions." } : { ok: true };

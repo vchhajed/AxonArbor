@@ -20,7 +20,7 @@ import type { CompanyProfile, ConsultantProfile } from "@/lib/accounts/data";
 import { CITIES, DAY_RATE_BANDS, DELIVERY_MODES, EMPLOYEE_BANDS, EXPERTISE, INDUSTRIES, LANGUAGES } from "@/lib/phase2/options";
 import { FILES_BUCKET, MEDIA_BUCKET } from "@/lib/supabase/config";
 import { createPublicClient } from "@/lib/supabase/public";
-import { CheckboxField, ChoiceField, FormMessage, KeepValues, MultiChoiceField, submitWithoutReset, SelectField, TextField } from "./fields";
+import { CheckboxField, ChoiceField, ComboField, FormMessage, KeepValues, MultiChoiceField, submitWithoutReset, SelectField, TextField } from "./fields";
 
 const initial: FormState = { error: null };
 
@@ -79,7 +79,6 @@ function PhotoField({ initialUrl }: { initialUrl: string | null }) {
 export function ConsultantProfileForm({ profile }: { profile: ConsultantProfile }) {
   const [state, action, pending] = useActionState(saveConsultantProfile, initial);
   const fe = state.fieldErrors ?? {};
-  const [ex1, ex2, ex3] = profile.expertise;
   return (
     <KeepValues values={state.values}>
       <form action={action} onSubmit={submitWithoutReset(action)} noValidate className="space-y-12">
@@ -87,7 +86,15 @@ export function ConsultantProfileForm({ profile }: { profile: ConsultantProfile 
           <legend className="mb-6 font-serif text-2xl">About you</legend>
           <TextField name="full_name" label="Full name" required defaultValue={profile.full_name} error={fe.full_name} />
           <TextField name="phone" label="Mobile number" type="tel" required defaultValue={profile.phone} error={fe.phone} hint="Include the country code." />
-          <ChoiceField name="city" label="City / base location" required options={CITIES} defaultValue={profile.city} error={fe.city} otherLabel="Your city, e.g. Indore or Dubai" />
+          <ChoiceField
+            name="city"
+            label="City / base location"
+            required
+            options={CITIES}
+            defaultValue={profile.city}
+            error={fe.city}
+            hint="Not on the list? Type it in the box and press Enter."
+          />
           <TextField
             name="years_experience"
             label="Years of experience"
@@ -103,9 +110,17 @@ export function ConsultantProfileForm({ profile }: { profile: ConsultantProfile 
 
         <fieldset className="grid gap-x-8 gap-y-7 sm:grid-cols-3">
           <legend className="mb-6 font-serif text-2xl">Expertise</legend>
-          <ChoiceField name="expertise_1" label="Expertise 1" required options={EXPERTISE} defaultValue={ex1} error={fe.expertise_1} otherLabel="Your area of expertise" />
-          <ChoiceField name="expertise_2" label="Expertise 2" options={EXPERTISE} defaultValue={ex2} placeholder="(optional)" error={fe.expertise_2} otherLabel="Your area of expertise" />
-          <ChoiceField name="expertise_3" label="Expertise 3" options={EXPERTISE} defaultValue={ex3} placeholder="(optional)" error={fe.expertise_3} otherLabel="Your area of expertise" />
+          <ComboField
+            name="expertise"
+            label="Areas of expertise"
+            required
+            multiple
+            options={EXPERTISE}
+            defaultValue={profile.expertise}
+            error={fe.expertise}
+            hint="Tick all that apply; the first one you choose is your main expertise. Not on the list? Type it in the box and press Enter."
+            className="sm:col-span-3"
+          />
           <MultiChoiceField
             name="industries"
             label="Industries worked with"
@@ -349,8 +364,8 @@ export function CompanyProfileForm({ company }: { company: CompanyProfile }) {
         <div className="grid gap-x-8 gap-y-7 sm:grid-cols-2">
           <TextField name="company_name" label="Company name" required defaultValue={company.company_name} error={fe.company_name} />
           <TextField name="website" label="Website" type="url" defaultValue={company.website} error={fe.website} />
-          <ChoiceField name="industry" label="Industry" options={INDUSTRIES} defaultValue={company.industry} otherLabel="Your industry" />
-          <ChoiceField name="city" label="Head office" options={CITIES} defaultValue={company.city} error={fe.city} otherLabel="Your city, e.g. Indore or Dubai" />
+          <ChoiceField name="industry" label="Industry" options={INDUSTRIES} defaultValue={company.industry} />
+          <ChoiceField name="city" label="Head office" options={CITIES} defaultValue={company.city} error={fe.city} />
           <SelectField name="employee_count" label="Number of employees" options={EMPLOYEE_BANDS} defaultValue={company.employee_count} error={fe.employee_count} />
           <TextField name="contact_name" label="Your name" required defaultValue={company.contact_name} error={fe.contact_name} />
           <TextField name="contact_role" label="Your role" defaultValue={company.contact_role} />

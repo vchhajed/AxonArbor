@@ -71,6 +71,7 @@ export function parseTemplate(data: unknown[][]): { rows: ImportRow[] } | { erro
   return { rows };
 }
 
+/** A cell holding several values separated by ";" (services, or Expertise 3 and beyond). */
 export const splitServices = (value: string) =>
   value
     .split(";")
@@ -85,7 +86,7 @@ export function rowProblem(r: ImportRow): string | null {
   if (r.phone && !isPhone(r.phone)) return "Phone number isn’t valid";
   // City and expertise may be anything: the profile form offers "Other" for both.
   if (r.city.length > 80) return "City is longer than 80 characters";
-  for (const e of [r.expertise_1, r.expertise_2, r.expertise_3]) {
+  for (const e of [r.expertise_1, r.expertise_2, ...splitServices(r.expertise_3)]) {
     if (e.length > 80) return `Expertise “${e.slice(0, 30)}…” is longer than 80 characters`;
   }
   const years = Number(r.years_experience);

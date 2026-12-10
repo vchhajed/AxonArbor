@@ -156,8 +156,8 @@ export function CompanySignUpForm() {
           <legend className="mb-6 font-serif text-2xl">Your company</legend>
           <TextField name="company_name" label="Company name" autoComplete="organization" required error={fe.company_name} />
           <TextField name="website" label="Website" type="url" autoComplete="url" error={fe.website} />
-          <ChoiceField name="industry" label="Industry" options={INDUSTRIES} otherLabel="Your industry" />
-          <ChoiceField name="city" label="Head office" options={CITIES} error={fe.city} otherLabel="Your city, e.g. Indore or Dubai" />
+          <ChoiceField name="industry" label="Industry" options={INDUSTRIES} />
+          <ChoiceField name="city" label="Head office" options={CITIES} error={fe.city} />
           <SelectField name="employee_count" label="Number of employees" options={EMPLOYEE_BANDS} error={fe.employee_count} />
         </fieldset>
         <fieldset className="grid gap-x-8 gap-y-7 sm:grid-cols-2">

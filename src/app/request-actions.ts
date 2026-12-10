@@ -7,7 +7,7 @@ import type { FormState } from "@/app/account-actions";
 import { getCompanyProfile, getCurrentAccount } from "@/lib/accounts/data";
 import { newRequestAlert, requestPosted } from "@/lib/email/messages";
 import { sendEmail, siteOrigin } from "@/lib/email/send";
-import { readChoice, readMulti } from "@/lib/phase2/choices";
+import { readChoice, readList, readMulti } from "@/lib/phase2/choices";
 import { DAY_RATE_BANDS, DELIVERY_MODES, PARTICIPANT_BANDS, SENIORITY } from "@/lib/phase2/options";
 import { isMissingTable, REQUESTS_TABLE, suggest, type CompanyRequest } from "@/lib/requests/data";
 import { isLimited, recordAttempt } from "@/lib/security/rate-limit";
@@ -55,8 +55,9 @@ export async function postRequest(prev: FormState, form: FormData): Promise<Form
 async function postRequestInner(form: FormData): Promise<FormState> {
   const me = await company();
   if (!me) return { error: "Please sign in again." };
+  const areas = readList(form, "expertise", 80, 10);
   const r = {
-    expertise: readChoice(form, "expertise", 80),
+    expertise: areas[0] ?? "",
     topic: text(form, "topic", 160),
     details: nullable(text(form, "details", 1500)),
     delivery_mode: nullable(text(form, "delivery_mode", 20)),
@@ -68,10 +69,10 @@ async function postRequestInner(form: FormData): Promise<FormState> {
     budget_band: nullable(text(form, "budget_band", 60)),
   };
   const e: Record<string, string> = {};
-  if (!r.expertise) e.expertise = form.get("expertise") === "Other" ? "Please type what you need." : "Please choose an area.";
-  if (!r.topic) e.topic = "Please describe the programme in a line.";
+  if (!areas.length) e.expertise = "Please choose the expertise you need.";
+  if (!r.topic) e.topic = "Please give the training a short title.";
   if (r.delivery_mode && !DELIVERY_MODES.includes(r.delivery_mode as never)) e.delivery_mode = "Please choose from the list.";
-  if ((r.delivery_mode === "In person" || r.delivery_mode === "Both") && !r.city) e.where = "Where will it take place?";
+  if ((r.delivery_mode === "In person" || r.delivery_mode === "Both") && !r.city) e.where = "Please choose the city, as the session is in person.";
   if (r.participants && !PARTICIPANT_BANDS.includes(r.participants)) e.participants = "Please choose from the list.";
   if (r.budget_band && !DAY_RATE_BANDS.includes(r.budget_band)) e.budget_band = "Please choose from the list.";
   if (form.get("language") === "Other" && !r.language) e.language = "Please type the language.";
@@ -80,10 +81,11 @@ async function postRequestInner(form: FormData): Promise<FormState> {
   const limits = [{ key: `request:${me.account.id}`, max: 10, windowMinutes: 24 * 60 }];
   if (await isLimited(limits)) return { error: "You’ve posted a lot of requests today. Please contact your account manager." };
 
-  const matches = await suggest({ ...r, industry: me.profile.industry });
-  const { error } = await db()
-    .from(REQUESTS_TABLE)
-    .insert({ ...r, company_account_id: me.account.id, matches, status: matches.length ? "new" : "sourcing" });
+  const matches = await suggest({ ...r, expertise: areas, industry: me.profile.industry });
+  const row = { ...r, company_account_id: me.account.id, matches, status: matches.length ? "new" : "sourcing" };
+  let { error } = await db().from(REQUESTS_TABLE).insert({ ...row, expertise_list: areas });
+  // Until the expertise_list migration has run, keep the first area only.
+  if (error && ["PGRST204", "42703"].includes(error.code ?? "")) ({ error } = await db().from(REQUESTS_TABLE).insert(row));
   if (isMissingTable(error)) return { error: NOT_READY };
   if (error) throw error;
   await recordAttempt(limits.map((l) => l.key));
