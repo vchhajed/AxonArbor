@@ -4,7 +4,6 @@ import { updateTag } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { isContentKey } from "@/content/registry";
-import { ACCOUNT_COOKIE } from "@/lib/accounts/session";
 import { getAdminSession } from "@/lib/admin/auth";
 import {
   adminConfigured,
@@ -13,7 +12,6 @@ import {
   SESSION_COOKIE,
   SESSION_MAX_AGE,
 } from "@/lib/admin/session";
-import { clearAttempts, clientIp, isLimited, recordAttempt } from "@/lib/security/rate-limit";
 import { stripMarkers } from "@/lib/stega";
 import { CONTENT_TAG, MEDIA_BUCKET, MEDIA_FOLDER, RPC, TABLES } from "@/lib/supabase/config";
 
@@ -33,26 +31,19 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
   const username = String(form.get("username") ?? "");
   const password = String(form.get("password") ?? "");
 
-  const limits = [{ key: `admin-login-ip:${await clientIp()}`, max: 10, windowMinutes: 15 }];
-  if (await isLimited(limits)) return { error: "Too many attempts. Please wait 15 minutes and try again." };
   if (!checkCredentials(username, password)) {
-    await recordAttempt(limits.map((l) => l.key));
     // Slow down guessing.
     await new Promise((resolve) => setTimeout(resolve, 800));
     return { error: "That username and password don’t match. Please try again." };
   }
-  await clearAttempts(limits.map((l) => l.key));
 
-  const jar = await cookies();
-  jar.set(SESSION_COOKIE, createSessionToken(username.trim()), {
+  (await cookies()).set(SESSION_COOKIE, createSessionToken(username.trim()), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/admin",
     maxAge: SESSION_MAX_AGE,
   });
-  // Admin and account sessions are exclusive: signing in here ends any company or consultant session.
-  jar.delete({ name: ACCOUNT_COOKIE, path: "/" });
   redirect("/admin");
 }
 

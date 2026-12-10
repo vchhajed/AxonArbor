@@ -3,52 +3,31 @@
  * consultant Excel template, so collected data imports cleanly.
  */
 
-/** Lets people type a value that isn't on a list (Richa: the lists can never be exhaustive). */
-export const OTHER = "Other";
-
-const sorted = (list: string[]) => [...list].sort((a, b) => a.localeCompare(b, "en"));
-
-/** Alphabetical, with "Other" for anything not listed. */
-export const EXPERTISE: readonly string[] = sorted([
+export const EXPERTISE = [
+  "Leadership Development",
   "Behavioural Training",
-  "Business Communication",
-  "Change Management",
-  "Communications & HR Branding",
-  "Conflict Management",
-  "Corporate Finance",
+  "Psychometric Assessments",
+  "Executive Coaching",
+  "Power BI",
+  "Excel",
+  "Gen AI",
+  "Quality",
+  "Lean Six Sigma",
+  "POSH",
+  "Diversity, Equity & Inclusion",
   "CSR Strategy",
-  "Customer Service Excellence",
+  "Team Building",
   "CXO Offsites",
   "Design Thinking & Innovation",
-  "Diversity, Equity & Inclusion",
-  "Emotional Intelligence",
-  "Excel",
-  "Executive Coaching",
-  "Executive Presence & Communication",
-  "First-time Managers",
-  "Gen AI",
+  "Communications & HR Branding",
   "Hospitality & Service Excellence",
-  "Leadership Development",
-  "Lean Six Sigma",
-  "Negotiation Skills",
-  "Organisation Development",
-  "POSH",
-  "Power BI",
-  "Presentation Skills",
-  "Psychometric Assessments",
-  "Quality",
   "Sales Training",
-  "Stress Management & Wellbeing",
-  "Team Building",
-  "Time Management & Productivity",
-  "Train the Trainer",
-  "Women in Leadership",
-]);
+  "Executive Presence & Communication",
+  "Organisation Development",
+  "Corporate Finance",
+] as const;
 
-/** Services a consultant could mark an interest in. No longer asked (it overlapped with expertise); kept for the Excel import. */
-export const SERVICES = EXPERTISE;
-
-export const CITIES: readonly string[] = [
+export const CITIES = [
   "Delhi NCR",
   "Mumbai",
   "Bengaluru",
@@ -59,77 +38,19 @@ export const CITIES: readonly string[] = [
   "Ahmedabad",
   "Jaipur",
   "Chandigarh",
-];
-
-/** Common industry list; items never contain commas, as a profile stores several joined by ", ". */
-export const INDUSTRIES: readonly string[] = sorted([
-  "Agriculture & Food",
-  "Automotive",
-  "Aviation",
-  "Banking & Financial Services (BFSI)",
-  "Chemicals",
-  "Consulting & Professional Services",
-  "Consumer Goods (FMCG)",
-  "Education",
-  "Energy & Utilities",
-  "Engineering & Construction",
-  "Government & Public Sector",
-  "Healthcare",
-  "Hospitality",
-  "Insurance",
-  "IT & Software",
-  "Logistics & Supply Chain",
-  "Manufacturing",
-  "Media & Entertainment",
-  "Non-profit & NGO",
-  "Oil & Gas",
-  "Pharmaceuticals & Life Sciences",
-  "Real Estate",
-  "Retail & E-commerce",
-  "Telecommunications",
-  "Travel & Tourism",
-]);
-
-export const LANGUAGES: readonly string[] = [
-  "English",
-  "Hindi",
-  "Bengali",
-  "Gujarati",
-  "Kannada",
-  "Malayalam",
-  "Marathi",
-  "Punjabi",
-  "Tamil",
-  "Telugu",
-  "Urdu",
-];
+  "Other (India)",
+  "Outside India",
+] as const;
 
 export const DELIVERY_MODES = ["In person", "Online", "Both"] as const;
 
-export const DAY_RATE_BANDS: readonly string[] = [
-  "Below ₹10,000 / day",
-  "₹10,000–15,000 / day",
-  "₹15,000–25,000 / day",
-  "₹25,000–50,000 / day",
-  "₹50,000–75,000 / day",
-  "₹75,000–1,00,000 / day",
-  "Above ₹1,00,000 / day",
-  "Prefer not to say",
-];
-
-/** Bands used before Dec 2026; still accepted from older Excel templates. */
-export const LEGACY_DAY_RATE_BANDS: readonly string[] = [
+export const DAY_RATE_BANDS = [
   "Below ₹25,000 / day",
   "₹25,000–50,000 / day",
   "₹50,000–1,00,000 / day",
-];
-
-/** Splits a stored ", "-joined list (industries, languages) back into items. */
-export const splitList = (value: string | null | undefined) =>
-  (value ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
+  "Above ₹1,00,000 / day",
+  "Prefer not to say",
+] as const;
 
 export const EMPLOYEE_BANDS = ["1–50", "51–200", "201–1,000", "1,001–5,000", "5,001–20,000", "20,000+"] as const;
 
@@ -155,8 +76,3 @@ export function isWorkEmail(email: string): boolean {
 }
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
-/** Phase 3: a company's request. */
-export const PARTICIPANT_BANDS: readonly string[] = ["1 (one-to-one)", "2–10", "11–25", "26–50", "51–100", "100+"];
-
-export const SENIORITY: readonly string[] = ["Front-line staff", "First-time managers", "Middle managers", "Senior leaders", "CXOs and board"];
