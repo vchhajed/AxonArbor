@@ -35,7 +35,19 @@ const group = (name) => `fieldset:has(legend:has-text('${name}'))`;
   await pick(c, "city", "Indore");
   await pick(c, "expertise", "Leadership Development", "Storytelling for Leaders", "Executive Coaching");
   ok((await c.locator("[aria-label='Areas of expertise: selected'] li").count()) === 3, "three expertise chosen in one dropdown");
+  // Richa, 4 Dec: up to three
+  await c.click("#f-expertise");
+  ok(
+    (await c.locator("#f-expertise-list label:has-text('Change Management') input").isDisabled()) &&
+      (await c.locator("#f-expertise-full").count()) === 1 &&
+      (await c.getAttribute("#f-expertise-search", "readonly")) !== null,
+    "a fourth expertise can't be chosen",
+  );
+  await c.press("#f-expertise-search", "Escape");
   await c.click("button[aria-label='Remove Executive Coaching']");
+  await c.click("#f-expertise");
+  ok(await c.locator("#f-expertise-list label:has-text('Change Management') input").isEnabled(), "removing one frees a place");
+  await c.press("#f-expertise-search", "Escape");
   await c.check(`${group("Industries")} label:has-text('Hospitality') input`);
   await c.check(`${group("Industries")} label:has-text('IT & Software') input`);
   await c.fill("#f-industries_other", "Space Tech");

@@ -115,10 +115,11 @@ export function ConsultantProfileForm({ profile }: { profile: ConsultantProfile 
             label="Areas of expertise"
             required
             multiple
+            limit={3}
             options={EXPERTISE}
             defaultValue={profile.expertise}
             error={fe.expertise}
-            hint="Tick all that apply; the first one you choose is your main expertise. Not on the list? Type it in the box and press Enter."
+            hint="Choose up to 3; the first one is your main expertise. Not on the list? Type it in the box and press Enter."
             className="sm:col-span-3"
           />
           <MultiChoiceField

@@ -164,8 +164,17 @@ export function ComboField({
   multiple,
   placeholder = "Choose…",
   max = 80,
+  limit,
   ...base
-}: Base & { options: readonly string[]; defaultValue?: string | readonly string[] | null; multiple?: boolean; placeholder?: string; max?: number }) {
+}: Base & {
+  options: readonly string[];
+  defaultValue?: string | readonly string[] | null;
+  multiple?: boolean;
+  placeholder?: string;
+  max?: number;
+  /** With `multiple`, the most values that can be chosen. */
+  limit?: number;
+}) {
   const { name, label, required, error, hint } = base;
   const initial = useSubmitted(name, Array.isArray(defaultValue) ? defaultValue.join("\n") : (defaultValue as string | null | undefined));
   const [values, setValues] = useState(() => String(initial).split("\n").map((v) => v.trim()).filter(Boolean));
@@ -191,6 +200,8 @@ export function ComboField({
   const typed = query.trim();
   const shown = typed ? list.filter((o) => o.toLowerCase().includes(typed.toLowerCase())) : list;
   const listed = list.find((o) => same(o, typed));
+  const full = Boolean(multiple && limit !== undefined && values.length >= limit);
+  const fullNote = `You can choose up to ${limit}. Remove one to add another.`;
 
   function close() {
     setOpen(false);
@@ -201,10 +212,11 @@ export function ComboField({
     if (!multiple) {
       setValues([v]);
       close();
-    } else setValues((cur) => (cur.some((x) => same(x, v)) ? cur.filter((x) => !same(x, v)) : [...cur, v]));
+    } else if (has(v)) setValues((cur) => cur.filter((x) => !same(x, v)));
+    else if (!full) setValues((cur) => [...cur, v]);
   }
   function add() {
-    if (!typed) return;
+    if (!typed || full) return;
     const v = listed ?? typed.slice(0, max);
     if (!multiple) return pick(v);
     if (!has(v)) setValues((cur) => [...cur, v]);
@@ -253,6 +265,8 @@ export function ComboField({
               id={`f-${name}-search`}
               value={query}
               maxLength={max}
+              readOnly={full}
+              aria-describedby={full ? `f-${name}-full` : undefined}
               autoComplete="off"
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -261,30 +275,41 @@ export function ComboField({
                   add();
                 }
               }}
-              placeholder="Search, or type your own and press Enter"
+              placeholder={full ? "Search the list" : "Search, or type your own and press Enter"}
               className="block w-full border-0 border-b border-grey-300 bg-transparent px-0 py-2 text-base text-ink placeholder:text-grey-400 focus:border-ink focus:outline-none"
             />
-            {typed && !listed && (
+            {full && (
+              <p id={`f-${name}-full`} className="mt-2 text-sm text-grey-600">
+                {fullNote}
+              </p>
+            )}
+            {typed && !listed && !full && (
               <button type="button" onClick={add} className="mt-2 text-sm text-ink underline decoration-amber decoration-2 underline-offset-4">
                 Add “{typed}”
               </button>
             )}
           </div>
           <ul className="max-h-64 overflow-y-auto py-1">
-            {shown.map((o) => (
-              <li key={o}>
-                <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm text-grey-700 hover:bg-grey-50">
-                  <input
-                    type={multiple ? "checkbox" : "radio"}
-                    checked={has(o)}
-                    onChange={() => pick(o)}
-                    onClick={() => !multiple && has(o) && close()}
-                    className="size-4 shrink-0 accent-black"
-                  />
-                  {o}
-                </label>
-              </li>
-            ))}
+            {shown.map((o) => {
+              const off = full && !has(o);
+              return (
+                <li key={o}>
+                  <label
+                    className={`flex items-center gap-3 px-3 py-2 text-sm ${off ? "cursor-not-allowed text-grey-500" : "cursor-pointer text-grey-700 hover:bg-grey-50"}`}
+                  >
+                    <input
+                      type={multiple ? "checkbox" : "radio"}
+                      checked={has(o)}
+                      disabled={off}
+                      onChange={() => pick(o)}
+                      onClick={() => !multiple && has(o) && close()}
+                      className="size-4 shrink-0 accent-black"
+                    />
+                    {o}
+                  </label>
+                </li>
+              );
+            })}
             {shown.length === 0 && <li className="px-3 py-2 text-sm text-grey-500">Not on the list. Press Enter to add it.</li>}
           </ul>
           {(multiple || (!required && values.length > 0)) && (
