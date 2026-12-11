@@ -5,7 +5,8 @@ import { pseudonym, topMatches, type Match, type RequestNeed } from "./match";
 
 export const REQUESTS_TABLE = "axon_arbor_requests";
 
-export type RequestStatus = "new" | "sourcing" | "in_progress" | "recommended" | "meeting" | "closed" | "cancelled";
+/** in_progress shows as "Decision pending with client"; on_hold needs the 20261211 migration. */
+export type RequestStatus = "new" | "sourcing" | "in_progress" | "on_hold" | "recommended" | "meeting" | "closed" | "cancelled";
 
 export type CompanyRequest = {
   id: string;

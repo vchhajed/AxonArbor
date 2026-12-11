@@ -97,16 +97,25 @@ export function requestPosted(name: string, topic: string, suggestions: number, 
   };
 }
 
-/** To the company, when Axon Arbor recommends a consultant. */
-export function requestRecommended(name: string, topic: string, accountUrl: string) {
+/** To the company, when Axon Arbor recommends a consultant; with the account manager's note, if any. */
+export function requestRecommended(name: string, topic: string, accountUrl: string, note?: string | null) {
   return {
     subject: "Our recommendation for your request",
     text: lines(
       `Hi ${firstName(name)},`,
       `We’ve recommended a consultant for “${topic}”. You can see the recommendation in your account: ${accountUrl}`,
+      ...(note ? [`A note from your account manager:\n${note}`] : []),
       "Your account manager will be in touch to set up an introduction.",
       SIGN_OFF,
     ),
+  };
+}
+
+/** To the company, when its account manager writes or changes the note on a request. */
+export function requestNote(name: string, topic: string, note: string, accountUrl: string) {
+  return {
+    subject: "An update on your request",
+    text: lines(`Hi ${firstName(name)},`, `A note from your account manager about “${topic}”:\n${note}`, `You can see the request in your account: ${accountUrl}`, SIGN_OFF),
   };
 }
 

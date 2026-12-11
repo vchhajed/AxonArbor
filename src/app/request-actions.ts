@@ -8,7 +8,7 @@ import { getCompanyProfile, getCurrentAccount } from "@/lib/accounts/data";
 import { newRequestAlert, requestPosted } from "@/lib/email/messages";
 import { sendEmail, siteOrigin } from "@/lib/email/send";
 import { readChoice, readList, readMulti } from "@/lib/phase2/choices";
-import { DAY_RATE_BANDS, DELIVERY_MODES, PARTICIPANT_BANDS, SENIORITY } from "@/lib/phase2/options";
+import { DELIVERY_MODES, PARTICIPANT_BANDS, SENIORITY } from "@/lib/phase2/options";
 import { isMissingTable, REQUESTS_TABLE, suggest, type CompanyRequest } from "@/lib/requests/data";
 import { isLimited, recordAttempt } from "@/lib/security/rate-limit";
 import { createServiceClient } from "@/lib/supabase/admin";
@@ -74,7 +74,6 @@ async function postRequestInner(form: FormData): Promise<FormState> {
   if (r.delivery_mode && !DELIVERY_MODES.includes(r.delivery_mode as never)) e.delivery_mode = "Please choose from the list.";
   if ((r.delivery_mode === "In person" || r.delivery_mode === "Both") && !r.city) e.where = "Please choose the city, as the session is in person.";
   if (r.participants && !PARTICIPANT_BANDS.includes(r.participants)) e.participants = "Please choose from the list.";
-  if (r.budget_band && !DAY_RATE_BANDS.includes(r.budget_band)) e.budget_band = "Please choose from the list.";
   if (form.get("language") === "Other" && !r.language) e.language = "Please type the language.";
   if (Object.keys(e).length) return { error: "Please check the highlighted fields.", fieldErrors: e };
 
@@ -100,7 +99,7 @@ async function postRequestInner(form: FormData): Promise<FormState> {
     error: null,
     ok: matches.length
       ? "Request posted. Your suggested consultants are below; your account manager will call you to recommend one."
-      : "Request posted. Nobody in our network is an exact fit yet, so Axon Arbor will find the right person and be in touch.",
+      : "Request posted. Axon Arbor will find the right person and be in touch.",
   };
 }
 
