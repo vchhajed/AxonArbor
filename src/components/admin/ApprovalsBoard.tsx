@@ -9,6 +9,7 @@ import {
   openConsultantAttachment,
   resetAccountPassword,
   setAccountManager,
+  setConsultantRating,
   reviewCompany,
   reviewProfile,
   setAccountSuspended,
@@ -16,6 +17,9 @@ import {
 import { ATTACHMENT_KINDS } from "@/lib/accounts/attachments";
 import type { AdminAccountRow } from "@/lib/accounts/admin";
 import type { ProfileStatus } from "@/lib/accounts/data";
+import { DEFAULT_ACCOUNT_MANAGER } from "@/lib/phase2/options";
+import { MIN_RATING } from "@/lib/requests/match";
+import { initials } from "@/components/sections/PersonCard";
 import { csvCell } from "@/lib/csv";
 import { AdminButton, ConfirmDialog, formatDate, Toast } from "./ui";
 
@@ -84,6 +88,7 @@ const CSV_COLUMNS: Record<"consultant" | "company", Column[]> = {
     { key: "day_rate_band", get: (r) => r.consultant?.day_rate_band },
     { key: "availability", get: (r) => r.consultant?.availability },
     { key: "photo", get: (r) => r.consultant?.photo_url },
+    { key: "rating", get: (r) => r.consultant?.rating },
     { key: "consent", get: (r) => (r.consultant?.consent ? "Yes" : "No") },
     { key: "profile_status", get: (r) => r.consultant?.profile_status },
     { key: "account_status", get: (r) => r.status },
@@ -157,13 +162,22 @@ function Details({ row }: { row: AdminAccountRow }) {
   const co = row.company;
   return (
     <div className="grid gap-6 md:grid-cols-[auto_1fr]">
-      {c?.photo_url && <img src={c.photo_url} alt={`Photo of ${c.full_name}`} className="size-28 object-cover grayscale" />}
+      {c?.photo_url ? (
+        <img src={c.photo_url} alt={`Photo of ${c.full_name}`} className="size-28 object-cover grayscale" />
+      ) : (
+        c && initials(c.full_name) && (
+          <span role="img" aria-label="No photo" className="flex size-28 items-center justify-center bg-grey-100 font-serif text-4xl text-grey-600">{initials(c.full_name)}</span>
+        )
+      )}
       <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
         <Detail label="Email" value={<a href={`mailto:${row.email}`} className="underline decoration-amber">{row.email}</a>} />
         <Detail label="Signed up" value={formatDate(row.created_at)} />
         <Detail label="Last sign-in" value={row.last_login_at ? formatDate(row.last_login_at) : "Never"} />
         {c && (
           <>
+            <div className="sm:col-span-2 lg:col-span-3">
+              <Rating accountId={row.id} name={c.full_name} rating={c.rating} />
+            </div>
             <Detail label="Phone" value={c.phone} />
             <Detail label="City" value={c.city} />
             <Detail label="Years of experience" value={c.years_experience} />
@@ -210,6 +224,49 @@ function Details({ row }: { row: AdminAccountRow }) {
         )}
       </dl>
     </div>
+  );
+}
+
+const RATINGS = Array.from({ length: 41 }, (_, i) => (5 - i / 10).toFixed(1));
+
+/** Axon Arbor's own rating out of 5: what the shortlist is based on (Richa, 10 Dec). */
+function Rating({ accountId, name, rating }: { accountId: string; name: string; rating: number | null | undefined }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  if (rating === undefined) return null; // the 20261211 migration hasn't run
+  async function save(value: string) {
+    setBusy(true);
+    setMessage(null);
+    const result = await setConsultantRating(accountId, value ? Number(value) : null).catch(() => ({ ok: false as const, error: "Couldn’t reach the server." }));
+    setBusy(false);
+    setMessage(result.ok ? "Saved" : result.error);
+    if (result.ok) router.refresh();
+  }
+  return (
+    <label className="block max-w-md">
+      <span className="eyebrow text-grey-500">Axon Arbor rating</span>
+      <span className="mt-1 flex items-center gap-3">
+        <select
+          aria-label={`Rating for ${name}`}
+          value={rating === null ? "" : Number(rating).toFixed(1)}
+          disabled={busy}
+          onChange={(e) => save(e.target.value)}
+          className="border border-grey-300 bg-paper px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
+        >
+          <option value="">Not rated</option>
+          {RATINGS.map((r) => (
+            <option key={r} value={r}>
+              {r} / 5
+            </option>
+          ))}
+        </select>
+        {message && <span role="status" className="text-sm text-grey-600">{message}</span>}
+      </span>
+      <span className="mt-1 block text-xs text-grey-500">
+        Your score for seniority, expertise and testimonials. Only consultants rated {MIN_RATING} or above are suggested to companies.
+      </span>
+    </label>
   );
 }
 
@@ -652,7 +709,7 @@ function describe(p: Pending): { title: string; body: string; confirm: string; n
             title: `Approve ${who}?`,
             body: `They’ll get full access to their company account.${p.row.company?.email_confirmed_at ? "" : " They haven’t confirmed their email address, so check it’s genuine first."}`,
             confirm: "Approve",
-            note: "Account manager (optional)",
+            note: `Account manager (${DEFAULT_ACCOUNT_MANAGER} if left blank)`,
           }
         : { title: `Reject ${who}?`, body: "They won’t be able to log in, and are told the registration wasn’t approved if they try.", confirm: "Reject", note: "Internal note (optional)" };
     case "profile":

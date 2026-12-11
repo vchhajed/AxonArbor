@@ -1,7 +1,7 @@
 import Image from "next/image";
 import type { Person } from "@/content/types";
 
-function initials(name: string) {
+export function initials(name: string) {
   return name
     .split(/\s+/)
     .map((part) => part.replace(/[^A-Za-z]/g, "")[0])

@@ -14,10 +14,13 @@ const cleanup = async () => {
   await db.from("axon_arbor_rate_limits").delete().like("key", "request:%");
 };
 
-/** A live consultant straight in the database (the sign-up and review flows have their own tests). */
+let rated = false; // the 20261211 migration (ratings) has run
+
+/** A live consultant straight in the database (the sign-up and review flows have their own tests). Rated 4.5 unless given. */
 async function liveConsultant(email, name, profile) {
   const { data } = await db.from("axon_arbor_accounts").insert({ email, password_hash: "x", role: "consultant", status: "approved" }).select("id").single();
-  await db.from("axon_arbor_consultant_profiles").insert({ account_id: data.id, full_name: name, consent: true, profile_status: "live", ...profile });
+  const { rating = 4.5, ...rest } = profile;
+  await db.from("axon_arbor_consultant_profiles").insert({ account_id: data.id, full_name: name, consent: true, profile_status: "live", ...rest, ...(rated && { rating }) });
   return data.id;
 }
 
@@ -29,6 +32,8 @@ async function liveConsultant(email, name, profile) {
     process.exit(0);
   }
   await cleanup();
+  rated = !(await db.from("axon_arbor_consultant_profiles").select("rating").limit(1)).error;
+  if (!rated) console.log("SKIP ratings: run supabase/migrations/20261211000000_axon_arbor_rating_and_on_hold.sql first");
   const best = await liveConsultant("e2e.req.best@example-test.in", "Kavita Rao", {
     expertise: ["Executive Coaching"], years_experience: 20, industries: "Hospitality", delivery_mode: "Both", city: "Mumbai",
     languages: "English, Hindi", bio: "Kavita Rao has coached 200 hotel general managers.", day_rate_band: "₹25,000–50,000 / day",
@@ -37,6 +42,11 @@ async function liveConsultant(email, name, profile) {
     expertise: ["Leadership Development", "Executive Coaching"], years_experience: 10, delivery_mode: "Both", city: "Pune", languages: "English",
   });
   await liveConsultant("e2e.req.online@example-test.in", "Online Only", { expertise: ["Executive Coaching"], years_experience: 15, delivery_mode: "Online", languages: "English" });
+  // a perfect fit on paper, but rated too low (or not at all) to be suggested
+  if (rated) {
+    await liveConsultant("e2e.req.low@example-test.in", "Low Rated", { expertise: ["Executive Coaching"], years_experience: 30, delivery_mode: "Both", city: "Mumbai", languages: "English", rating: 3.9 });
+    await liveConsultant("e2e.req.unrated@example-test.in", "Not Rated", { expertise: ["Executive Coaching"], years_experience: 30, delivery_mode: "Both", city: "Mumbai", languages: "English", rating: null });
+  }
   await liveConsultant("e2e.req.other@example-test.in", "Power Person", { expertise: ["Power BI"], years_experience: 18, delivery_mode: "Both", city: "Mumbai", languages: "English" });
 
   const b = await launch();
@@ -71,8 +81,8 @@ async function liveConsultant(email, name, profile) {
   await co.fill("#f-topic", "Coaching for new hotel GMs (test)");
   await co.selectOption("#f-delivery_mode", "In person");
   await pick(co, "where", "Mumbai");
-  await co.selectOption("#f-participants", "2–10");
-  await co.selectOption("#f-budget_band", "₹25,000–50,000 / day");
+  await co.selectOption("#f-participants", "2–15");
+  await co.fill("#f-budget_band", "₹40,000");
   await co.check("fieldset:has(legend:has-text('seniority')) label:has-text('Senior leaders') input");
   await co.click("button:has-text('Find consultants')");
   await co.waitForSelector("text=Request posted");
@@ -81,9 +91,9 @@ async function liveConsultant(email, name, profile) {
   const shown = await card.innerText();
   ok(shown.includes("Shortlist ready"), "request shows as Shortlist ready");
   const cards = card.locator("li:has(h4)");
-  ok((await cards.count()) === 2, `two suitable consultants suggested (${await cards.count()})`);
+  ok((await cards.count()) === 2, `only suitable${rated ? ", well-rated" : ""} consultants suggested (${await cards.count()})`);
   ok((await cards.first().innerText()).includes("main expertise") && (await cards.first().innerText()).includes("based in Mumbai"), "best match first, with its reason");
-  ok(!/Kavita|Arjun|Rao|Nair|Online Only|Power Person/.test(shown), "no consultant names shown to the company");
+  ok(!/Kavita|Arjun|Rao|Nair|Online Only|Power Person|Low Rated|Not Rated/.test(shown), "no consultant names shown to the company");
   ok(shown.includes("The consultant has coached 200 hotel general managers"), "name removed from the bio");
   ok(!shown.includes("25,000–50,000"), "day rate never shown to the company");
   ok((await co.inputValue("#f-topic")) === "", "form clears after posting");
@@ -97,7 +107,8 @@ async function liveConsultant(email, name, profile) {
   await pick(co, "expertise", "Underwater Basket Weaving");
   await co.fill("#f-topic", "Basket weaving offsite (test)");
   await co.click("button:has-text('Find consultants')");
-  await co.waitForSelector("text=Axon Arbor will find the right person");
+  await co.waitForSelector("text=Request posted. Axon Arbor will find the right person and be in touch.");
+  ok((await co.locator("text=exact fit").count()) === 0, "no-match message doesn’t say nobody fits");
   ok((await co.locator("li[aria-label='Basket weaving offsite (test)']").innerText()).includes("Finding the right person"), "no match is flagged for sourcing");
 
   await wait(1500);
@@ -126,6 +137,7 @@ async function liveConsultant(email, name, profile) {
   await a.waitForSelector("text=Company interested");
   ok((await a.locator("li:has-text('Kavita Rao')").count()) >= 1, "admin sees the consultants' names");
   await a.selectOption("select[name=recommended]", best);
+  if (rated) ok((await a.locator("text=rated 4.5 / 5").count()) >= 1 && (await a.locator("text=/score \\d+/").count()) === 0, "admin sees the rating, not a match score");
   await a.fill("textarea[name=note_to_company]", "I’ll call you on Monday to set up the introduction.");
   await a.click("button:text-is('Save')");
   await a.waitForSelector("text=Saved");
@@ -133,6 +145,7 @@ async function liveConsultant(email, name, profile) {
   ok(after.status === "recommended" && after.recommended_consultant_id === best, "recommending sets the status");
   await wait(1500);
   ok(sent(CO, "Our recommendation").length === 1, "company is emailed the recommendation");
+  ok(emails().some((e) => e.to.includes(CO) && e.subject.includes("Our recommendation") && e.text.includes("I’ll call you on Monday")), "the note to the company is in the email");
 
   await co.reload();
   const item = co.locator("li[aria-label='Coaching for new hotel GMs (test)']");

@@ -7,7 +7,7 @@ import { hashPassword, temporaryPassword } from "@/lib/accounts/password";
 import { createPasswordToken } from "@/lib/accounts/session";
 import { companyWelcome, invitedWelcome } from "@/lib/email/messages";
 import { sendEmail, siteOrigin } from "@/lib/email/send";
-import { EMAIL_RE, emailDomain, isWorkEmail } from "@/lib/phase2/options";
+import { DEFAULT_ACCOUNT_MANAGER, EMAIL_RE, emailDomain, isWorkEmail } from "@/lib/phase2/options";
 import { FILES_BUCKET, MEDIA_BUCKET } from "@/lib/supabase/config";
 import type { Attachment } from "@/lib/accounts/attachments";
 
@@ -44,8 +44,8 @@ export async function reviewCompany(accountId: string, decision: "approve" | "re
   if (error) return { ok: false, error: "Couldn’t save the decision." };
   if (!updated?.length) return { ok: false, error: STALE };
   if (decision === "approve") {
-    const manager = cleanNote(note)?.slice(0, 120) ?? null;
-    if (manager) await a.supabase.from(ACCOUNT_TABLES.companies).update({ account_manager: manager, updated_at: now() }).eq("account_id", accountId);
+    const manager = cleanNote(note)?.slice(0, 120) ?? DEFAULT_ACCOUNT_MANAGER;
+    await a.supabase.from(ACCOUNT_TABLES.companies).update({ account_manager: manager, updated_at: now() }).eq("account_id", accountId);
     const [{ data: account }, { data: company }] = await Promise.all([
       a.supabase.from(ACCOUNT_TABLES.accounts).select("email").eq("id", accountId).single(),
       a.supabase.from(ACCOUNT_TABLES.companies).select("company_name, contact_name, account_manager").eq("account_id", accountId).single(),
@@ -91,6 +91,19 @@ export async function setAccountManager(accountId: string, name?: string): Promi
     .update({ account_manager: (name ?? "").trim().slice(0, 120) || null, updated_at: now() })
     .eq("account_id", accountId);
   return error ? { ok: false, error: "Couldn’t save the account manager." } : { ok: true };
+}
+
+/** Axon Arbor's rating of a consultant, 1–5 in steps of 0.1; null clears it. */
+export async function setConsultantRating(accountId: string, rating: number | null): Promise<Result> {
+  const a = await admin();
+  if (!a) return { ok: false, error: SESSION_EXPIRED };
+  if (rating !== null && !(rating >= 1 && rating <= 5)) return { ok: false, error: "Please choose a rating from 1 to 5." };
+  const { error } = await a.supabase
+    .from(ACCOUNT_TABLES.consultants)
+    .update({ rating: rating === null ? null : Math.round(rating * 10) / 10, updated_at: now() })
+    .eq("account_id", accountId);
+  if (error && ["PGRST204", "42703"].includes(error.code ?? "")) return { ok: false, error: "Ratings need the 20261211 database update first." };
+  return error ? { ok: false, error: "Couldn’t save the rating." } : { ok: true };
 }
 
 /** Pause an approved account (it can't sign in) or restore a paused one. Never approves anything. */
