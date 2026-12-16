@@ -41,8 +41,9 @@ export function emailHtml(subject: string, text: string): string {
     const linked = block.match(/^([\s\S]*?):?\s*(https?:\/\/\S+)$/);
     const body = (s: string) => escape(s).replace(/\n/g, "<br>");
     if (linked) {
-      const sentence = linked[1].trim().replace(/:$/, "");
-      return (sentence ? paragraph(body(/[.?!]$/.test(sentence) ? sentence : `${sentence}.`)) : "") + button(linked[2]);
+      // The sentence stays exactly as written (approved wording), with the button after it.
+      const sentence = block.slice(0, block.lastIndexOf(linked[2])).trim();
+      return (sentence ? paragraph(body(sentence)) : "") + button(linked[2]);
     }
     // The sign-off is the last paragraph.
     if (i === all.length - 1 && all.length > 1 && !/[.?!:]$/.test(block.trim())) {

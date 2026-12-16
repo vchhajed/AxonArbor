@@ -145,7 +145,7 @@ async function liveConsultant(email, name, profile) {
   ok(after.status === "recommended" && after.recommended_consultant_id === best, "recommending sets the status");
   await wait(1500);
   ok(sent(CO, "Our recommendation").length === 1, "company is emailed the recommendation");
-  ok(emails().some((e) => e.to.includes(CO) && e.subject.includes("Our recommendation") && e.text.includes("I’ll call you on Monday")), "the note to the company is in the email");
+  ok(emails().some((e) => e.to.includes(CO) && e.subject.includes("Our recommendation") && !e.text.includes("I’ll call you on Monday")), "the recommendation email uses the approved wording, without the note");
 
   await co.reload();
   const item = co.locator("li[aria-label='Coaching for new hotel GMs (test)']");

@@ -23,7 +23,7 @@ const EMAILS: { who: string; when: string; email: { subject: string; text: strin
   {
     who: "Company",
     when: "Is recommended a consultant",
-    email: m.requestRecommended("Meera Shah", topic, url("/account"), "I’ll call you on Monday to set up the introduction."),
+    email: m.requestRecommended("Meera Shah", topic, url("/account")),
   },
   { who: "Company", when: "Gets a note from the account manager", email: m.requestNote("Meera Shah", topic, "The consultant is free in the second half of January.", url("/account")) },
   { who: "Axon Arbor team", when: "A company posts a request", email: m.newRequestAlert("Request Hotels", topic, 0, url("/admin/requests")) },
