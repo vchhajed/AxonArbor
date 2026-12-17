@@ -1,7 +1,8 @@
 import "server-only";
 import { ACCOUNT_TABLES, type ConsultantProfile } from "@/lib/accounts/data";
 import { createServiceClient } from "@/lib/supabase/admin";
-import { pseudonym, topMatches, type Match, type RequestNeed } from "./match";
+import { aiMatches } from "./ai-match";
+import { anonymiseBio, pseudonym, topMatches, type Match, type RequestNeed } from "./match";
 
 export const REQUESTS_TABLE = "axon_arbor_requests";
 
@@ -66,24 +67,10 @@ export async function liveConsultants(): Promise<ConsultantProfile[]> {
   return ((profiles.data ?? []) as ConsultantProfile[]).filter((p) => approved.has(p.account_id));
 }
 
+/** Gemini's picks when AI matching is on and answers; otherwise the rules. */
 export async function suggest(need: RequestNeed): Promise<Match[]> {
-  return topMatches(await liveConsultants(), need);
-}
-
-/** Removes the consultant's own name from their bio before a company sees it. */
-export function anonymiseBio(bio: string | null, fullName: string): string | null {
-  if (!bio) return null;
-  const parts = fullName
-    .replace(/\(.*?\)/g, " ") // e.g. "(demo)" is a note, not part of the name
-    .split(/\s+/)
-    .map((p) => p.replace(/[^\p{L}'’-]/gu, ""))
-    .filter((p) => p.length > 1);
-  if (!parts.length) return bio;
-  const part = `(?:${parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`;
-  // "Kavita Rao", "Kavita" or "Rao's" each become one "the consultant", capitalised at the start of a sentence.
-  return bio.replace(new RegExp(`\\b${part}(?:\\s+${part})*\\b`, "giu"), (_match, offset: number, whole: string) =>
-    offset === 0 || /[.!?]\s*$/.test(whole.slice(0, offset)) ? "The consultant" : "the consultant",
-  );
+  const consultants = await liveConsultants();
+  return (await aiMatches(consultants, need)) ?? topMatches(consultants, need).map((m) => ({ ...m, source: "rules" as const }));
 }
 
 export function toAnonymous(profile: ConsultantProfile, match: Match): AnonymousConsultant {
@@ -121,7 +108,8 @@ export async function getCompanyRequests(
     : [];
   const byId = new Map(profiles.map((p) => [p.account_id, p]));
   return requests.map((request) => ({
-    request,
+    // The team's own notes stay on the server: this goes to the company's browser.
+    request: { ...request, admin_note: null, matches: request.matches.map(({ note: _note, ...m }) => m) },
     // A consultant who has since been taken down or removed drops out of the list.
     suggestions: withRecommendation(request).flatMap((m) => {
       const p = byId.get(m.consultant_id);

@@ -13,9 +13,10 @@ const only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const suites = only.length ? only : SUITES;
 const logs = fs.mkdtempSync(path.join(os.tmpdir(), "axon-arbor-e2e-"));
 const mailLog = path.join(logs, "mail.log");
+const aiLog = path.join(logs, "ai.log");
 
-// A fake key, and a mock on top of it: these tests can never send a real email.
-const env = { ...process.env, RESEND_API_KEY: "test-not-real", ACCOUNT_EMAILS: "on", MOCK_EMAIL_LOG: mailLog };
+// Fake keys, and a mock on top of them: these tests can never send a real email or call the real Gemini.
+const env = { ...process.env, RESEND_API_KEY: "test-not-real", ACCOUNT_EMAILS: "on", MOCK_EMAIL_LOG: mailLog, GEMINI_API_KEY: "test-not-real", MOCK_AI_LOG: aiLog };
 
 function start(port, extra) {
   const out = fs.openSync(path.join(logs, `server-${port}.log`), "w");
@@ -81,7 +82,7 @@ function runSuite(name) {
   }
   const mock = path.join(__dirname, "mock-resend.cjs").replaceAll("\\", "/"); // NODE_OPTIONS treats \ as an escape
   await Promise.all([assertFree(PORT), assertFree(PORT_EMAILS_OFF)]);
-  const servers = [start(PORT, { NODE_OPTIONS: `--require "${mock}"` }), start(PORT_EMAILS_OFF, { ACCOUNT_EMAILS: "off" })];
+  const servers = [start(PORT, { NODE_OPTIONS: `--require "${mock}"` }), start(PORT_EMAILS_OFF, { ACCOUNT_EMAILS: "off", GEMINI_API_KEY: "" })];
   const failed = [];
   try {
     await Promise.all([ready(PORT), ready(PORT_EMAILS_OFF)]);

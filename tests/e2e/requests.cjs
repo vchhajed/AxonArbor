@@ -126,6 +126,21 @@ async function liveConsultant(email, name, profile) {
   if (noList) console.log("SKIP every area shown: run supabase/migrations/20261210000000_axon_arbor_request_expertise_list.sql first");
   else ok((await several.textContent()).includes("Underwater Basket Weaving, Power BI"), "the request shows every area asked for"); // textContent: the line is capitalised by CSS
 
+  // AI matching (Gemini, mocked): only good fits among the consultants sent, and the team's note stays private
+  await pick(co, "expertise", "Executive Coaching");
+  await co.fill("#f-topic", "AI TEST leadership for hotel GMs");
+  await co.click("button:has-text('Find consultants')");
+  const aiCard = co.locator("li[aria-label='AI TEST leadership for hotel GMs']");
+  await aiCard.waitFor();
+  ok((await aiCard.locator("li:has(h4)").count()) === 1 && (await aiCard.innerText()).includes("has run leadership programmes"), "AI picks are shown with the AI's reason; made-up and weak picks are dropped");
+  ok(!(await co.content()).includes("AI TEST NOTE"), "the AI's note for the account manager never reaches the company's browser");
+  const aiSent = fs.readFileSync(process.env.MOCK_AI_LOG, "utf8");
+  ok(!/Kavita|Arjun|Rao|Nair|example-test\.in|linkedin/i.test(aiSent), "Gemini never sees consultant names, emails or LinkedIn");
+  if (rated) {
+    const { data: unfit } = await db.from("axon_arbor_accounts").select("id").in("email", ["e2e.req.low@example-test.in", "e2e.req.unrated@example-test.in"]);
+    ok(unfit.length === 2 && unfit.every((u) => !aiSent.includes(u.id)), "Gemini only sees consultants rated high enough");
+  }
+
   // admin recommends
   await a.goto(base + "/admin/login");
   await a.fill("input[name=username]", process.env.ADMIN_USERNAME);
@@ -136,6 +151,7 @@ async function liveConsultant(email, name, profile) {
   await a.click("button[aria-expanded]:has-text('Coaching for new hotel GMs (test)')");
   await a.waitForSelector("text=Company interested");
   ok((await a.locator("li:has-text('Kavita Rao')").count()) >= 1, "admin sees the consultants' names");
+  ok((await a.locator("text=AI ·").count()) === 0, "requests matched by the rules (AI unavailable) carry no AI tag");
   await a.selectOption("select[name=recommended]", best);
   if (rated) ok((await a.locator("text=rated 4.5 / 5").count()) >= 1 && (await a.locator("text=/score \\d+/").count()) === 0, "admin sees the rating, not a match score");
   await a.fill("textarea[name=note_to_company]", "I’ll call you on Monday to set up the introduction.");
@@ -154,6 +170,11 @@ async function liveConsultant(email, name, profile) {
   const updated = await item.textContent();
   ok(updated.includes("Recommended by Axon Arbor") && updated.includes("I’ll call you on Monday"), "company sees the recommendation and the note");
   ok(!updated.includes("Kavita"), "still anonymous after the recommendation");
+
+  await a.goto(base + "/admin/requests");
+  await a.click("button[aria-expanded]:has-text('AI TEST leadership for hotel GMs')");
+  await a.waitForSelector("text=For you: AI TEST NOTE");
+  ok((await a.locator("text=AI · 91").count()) === 1, "admin sees which suggestions the AI chose, with its fit and note");
 
   ok((await co.locator("li[aria-label='Basket weaving offsite (test)'] button:has-text('Cancel request')").count()) === 1, "an open request can be cancelled");
 

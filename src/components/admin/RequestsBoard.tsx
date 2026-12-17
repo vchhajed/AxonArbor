@@ -258,12 +258,18 @@ export function RequestsBoard({ rows, consultants, live }: { rows: AdminRequestR
                               <span className="text-grey-500">{i + 1}.</span>
                               <span className="font-medium">{c?.name ?? "(removed)"}</span>
                               <span className="text-grey-500">{c?.label}</span>
+                              {m.source === "ai" && (
+                                <span title={`Chosen by AI, fit ${m.score} / 100`} className="border border-grey-300 px-1.5 py-0.5 font-label text-[0.6rem] font-bold tracking-[0.08em] text-grey-700 uppercase">
+                                  AI · {m.score}
+                                </span>
+                              )}
                               <span className="text-grey-700">{m.reason}</span>
                               {m.rating !== undefined && <span className="text-xs text-grey-500">rated {m.rating.toFixed(1)} / 5</span>}
                               {c?.day_rate_band && <span className="text-xs text-grey-500">{c.day_rate_band}</span>}
                               {r.interested_consultant_ids.includes(m.consultant_id) && (
                                 <span className="bg-amber px-2 py-0.5 font-label text-[0.6rem] font-bold tracking-[0.08em] text-ink uppercase">Company interested</span>
                               )}
+                              {m.note && <span className="basis-full pl-5 text-xs text-grey-600">For you: {m.note}</span>}
                             </li>
                           );
                         })}

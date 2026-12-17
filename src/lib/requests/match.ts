@@ -34,9 +34,23 @@ export type RequestNeed = {
   language: string | null;
   budget_band: string | null;
   industry: string | null;
+  /** Extra context for AI matching; the rules don't use these. */
+  seniority?: string | null;
+  participants?: string | null;
 };
 
-export type Match = { consultant_id: string; score: number; reason: string; rating?: number };
+export type Match = {
+  consultant_id: string;
+  /** The rules' points, or Gemini's fit out of 100. */
+  score: number;
+  /** Shown to the company. */
+  reason: string;
+  rating?: number;
+  /** Gemini's note for the account manager (gaps, risks); never shown to the company. */
+  note?: string;
+  /** Who chose it; missing on requests from before AI matching. */
+  source?: "ai" | "rules";
+};
 
 /** The areas a request asks for (`expertise_list` arrived later, so older rows have only `expertise`). */
 export const neededExpertise = (r: { expertise: string; expertise_list?: string[] | null }) =>
@@ -62,9 +76,16 @@ function bandRank(band: string | null): number | null {
   return legacy >= 0 ? [2, 3, 4][legacy] : null;
 }
 
-export function scoreConsultant(c: MatchableConsultant, need: RequestNeed): Match | null {
+/** Whether a consultant may be suggested at all: rated high enough, and not online-only for an in-person session. */
+export function eligible(c: MatchableConsultant, need: RequestNeed): boolean {
   const rating = c.rating === undefined ? undefined : c.rating === null ? null : Number(c.rating);
-  if (rating === null || (rating !== undefined && rating < MIN_RATING)) return null;
+  if (rating === null || (rating !== undefined && rating < MIN_RATING)) return false;
+  return !(need.delivery_mode === "In person" && c.delivery_mode === "Online");
+}
+
+export function scoreConsultant(c: MatchableConsultant, need: RequestNeed): Match | null {
+  if (!eligible(c, need)) return null;
+  const rating = c.rating === undefined ? undefined : Number(c.rating);
   let score = 0;
   const why: string[] = [];
   const exp = c.expertise.map(lower);
@@ -106,7 +127,6 @@ export function scoreConsultant(c: MatchableConsultant, need: RequestNeed): Matc
     if (mode === "Online" || mode === "Both") score += 8;
     else score -= 15;
   } else if (need.delivery_mode === "In person" || need.delivery_mode === "Both") {
-    if (need.delivery_mode === "In person" && mode === "Online") return null;
     if (mode === "In person" || mode === "Both") score += 8;
     if (need.city && lower(c.city) === lower(need.city)) {
       score += 10;
@@ -158,4 +178,20 @@ export function pseudonym(id: string): string {
     n = Math.floor(n / alphabet.length);
   }
   return `Consultant ${out}`;
+}
+
+/** Removes the consultant's own name from their bio before a company sees it. */
+export function anonymiseBio(bio: string | null, fullName: string): string | null {
+  if (!bio) return null;
+  const parts = fullName
+    .replace(/\(.*?\)/g, " ") // e.g. "(demo)" is a note, not part of the name
+    .split(/\s+/)
+    .map((p) => p.replace(/[^\p{L}'’-]/gu, ""))
+    .filter((p) => p.length > 1);
+  if (!parts.length) return bio;
+  const part = `(?:${parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`;
+  // "Kavita Rao", "Kavita" or "Rao's" each become one "the consultant", capitalised at the start of a sentence.
+  return bio.replace(new RegExp(`\\b${part}(?:\\s+${part})*\\b`, "giu"), (_match, offset: number, whole: string) =>
+    offset === 0 || /[.!?]\s*$/.test(whole.slice(0, offset)) ? "The consultant" : "the consultant",
+  );
 }
