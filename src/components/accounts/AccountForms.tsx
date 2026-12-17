@@ -19,12 +19,13 @@ import { ATTACHMENT_KINDS, ATTACHMENT_TYPES, type Attachment, type AttachmentKin
 import type { CompanyProfile, ConsultantProfile } from "@/lib/accounts/data";
 import { CITIES, DAY_RATE_BANDS, DELIVERY_MODES, EMPLOYEE_BANDS, EXPERTISE, INDUSTRIES, LANGUAGES } from "@/lib/phase2/options";
 import { FILES_BUCKET, MEDIA_BUCKET } from "@/lib/supabase/config";
+import { initials } from "@/components/sections/PersonCard";
 import { createPublicClient } from "@/lib/supabase/public";
 import { CheckboxField, ChoiceField, ComboField, FormMessage, KeepValues, MultiChoiceField, submitWithoutReset, SelectField, TextField } from "./fields";
 
 const initial: FormState = { error: null };
 
-function PhotoField({ initialUrl }: { initialUrl: string | null }) {
+function PhotoField({ initialUrl, name }: { initialUrl: string | null; name: string }) {
   const [url, setUrl] = useState(initialUrl ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,13 +53,22 @@ function PhotoField({ initialUrl }: { initialUrl: string | null }) {
       <p className="eyebrow text-grey-700">Photo</p>
       <div className="mt-3 flex items-center gap-5">
         <div className="flex size-24 items-center justify-center overflow-hidden bg-grey-100">
-          {url ? <img src={url} alt="Your profile photo" className="h-full w-full object-cover grayscale" /> : <span className="text-xs text-grey-600">No photo</span>}
+          {url ? (
+            <img src={url} alt="Your profile photo" className="h-full w-full object-cover grayscale" />
+          ) : initials(name) ? (
+            <span role="img" aria-label="No photo yet: your initials are shown instead" className="font-serif text-3xl text-grey-600">{initials(name)}</span>
+          ) : (
+            <span className="text-xs text-grey-600">No photo</span>
+          )}
         </div>
         <div className="space-y-2">
           <Button type="button" variant="outline" disabled={busy} onClick={() => fileRef.current?.click()}>
             {busy ? "Uploading…" : url ? "Change photo" : "Upload photo"}
           </Button>
           <p className="text-sm text-grey-500">JPG, PNG or WebP, up to 5 MB. Shown in black and white.</p>
+          <p className="max-w-md text-sm text-grey-600">
+            Companies connect with a face. Use a recent, well-lit head-and-shoulders photo with your face in the centre, on a plain background. Until you add one, your initials are shown.
+          </p>
         </div>
       </div>
       <input type="hidden" name="photo_url" value={url} />
@@ -104,7 +114,7 @@ export function ConsultantProfileForm({ profile }: { profile: ConsultantProfile 
             error={fe.years_experience}
           />
           <div className="sm:col-span-2">
-            <PhotoField initialUrl={profile.photo_url} />
+            <PhotoField initialUrl={profile.photo_url} name={profile.full_name} />
           </div>
         </fieldset>
 

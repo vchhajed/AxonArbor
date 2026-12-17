@@ -47,6 +47,8 @@ export type ConsultantProfile = {
   photo_url: string | null;
   /** Missing until the 20261206 migration has run. */
   attachments?: Attachment[];
+  /** Axon Arbor's rating out of 5; missing until the 20261211 migration has run, null until rated. */
+  rating?: number | null;
   consent: boolean;
   profile_status: ProfileStatus;
   submitted_at: string | null;

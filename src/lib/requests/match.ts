@@ -1,10 +1,12 @@
 import { DAY_RATE_BANDS, LEGACY_DAY_RATE_BANDS, splitList } from "@/lib/phase2/options";
 
 /*
- * Suggests consultants for a company's request. Rule-based and explainable:
- * every point of the score comes from something on the profile, and the
- * one-line reason says which. Axon Arbor's account manager reviews the
- * suggestions before recommending anyone.
+ * Suggests consultants for a company's request. The fit score only decides
+ * who is relevant (expertise, format, language, budget), and the one-line
+ * reason says why. Among those, the shortlist goes by Axon Arbor's own rating
+ * out of 5 (Richa, 10 Dec: a curated network, so only well-rated consultants
+ * are suggested). Axon Arbor's account manager reviews the suggestions before
+ * recommending anyone.
  */
 
 export type MatchableConsultant = {
@@ -18,6 +20,8 @@ export type MatchableConsultant = {
   bio: string | null;
   certifications: string | null;
   day_rate_band: string | null;
+  /** Undefined until the 20261211 migration has run; then null until Axon Arbor rates them. */
+  rating?: number | null;
 };
 
 export type RequestNeed = {
@@ -32,7 +36,7 @@ export type RequestNeed = {
   industry: string | null;
 };
 
-export type Match = { consultant_id: string; score: number; reason: string };
+export type Match = { consultant_id: string; score: number; reason: string; rating?: number };
 
 /** The areas a request asks for (`expertise_list` arrived later, so older rows have only `expertise`). */
 export const neededExpertise = (r: { expertise: string; expertise_list?: string[] | null }) =>
@@ -40,6 +44,9 @@ export const neededExpertise = (r: { expertise: string; expertise_list?: string[
 
 /** Below this, a consultant isn't suggested; with nobody above it the request is flagged for sourcing. */
 export const MIN_SCORE = 40;
+
+/** Consultants rated below this (or not rated yet) aren't suggested. Richa, 10 Dec: "even 4.2 is not bad". */
+export const MIN_RATING = 4.2;
 
 const lower = (s: string | null | undefined) => (s ?? "").toLowerCase();
 const words = (s: string) => lower(s).match(/[a-z][a-z0-9+#-]{3,}/g) ?? [];
@@ -56,6 +63,8 @@ function bandRank(band: string | null): number | null {
 }
 
 export function scoreConsultant(c: MatchableConsultant, need: RequestNeed): Match | null {
+  const rating = c.rating === undefined ? undefined : c.rating === null ? null : Number(c.rating);
+  if (rating === null || (rating !== undefined && rating < MIN_RATING)) return null;
   let score = 0;
   const why: string[] = [];
   const exp = c.expertise.map(lower);
@@ -122,16 +131,19 @@ export function scoreConsultant(c: MatchableConsultant, need: RequestNeed): Matc
   score = Math.round(score);
   if (score < MIN_SCORE) return null;
   const reason = why.length ? why.join(", ").replace(/^./, (ch) => ch.toUpperCase()) + "." : "A close fit for the brief.";
-  return { consultant_id: c.account_id, score, reason };
+  return { consultant_id: c.account_id, score, reason, ...(rating !== undefined && { rating }) };
 }
 
-/** The best three, highest score first; ties go to the more experienced consultant. */
+/** The best three: highest rating first, then the closer fit; ties go to the more experienced consultant. */
 export function topMatches(consultants: MatchableConsultant[], need: RequestNeed, limit = 3): Match[] {
   const years = new Map(consultants.map((c) => [c.account_id, c.years_experience ?? 0]));
   return consultants
     .map((c) => scoreConsultant(c, need))
     .filter((m): m is Match => m !== null)
-    .sort((a, b) => b.score - a.score || (years.get(b.consultant_id) ?? 0) - (years.get(a.consultant_id) ?? 0))
+    .sort(
+      (a, b) =>
+        (b.rating ?? 0) - (a.rating ?? 0) || b.score - a.score || (years.get(b.consultant_id) ?? 0) - (years.get(a.consultant_id) ?? 0),
+    )
     .slice(0, limit);
 }
 

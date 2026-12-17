@@ -114,7 +114,6 @@ export const DAY_RATE_BANDS: readonly string[] = [
   "₹50,000–75,000 / day",
   "₹75,000–1,00,000 / day",
   "Above ₹1,00,000 / day",
-  "Prefer not to say",
 ];
 
 /** Bands used before Dec 2026; still accepted from older Excel templates. */
@@ -156,7 +155,11 @@ export function isWorkEmail(email: string): boolean {
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+/** Richa, 10 Dec: every company is hers for now (size-based managers come later). */
+export const DEFAULT_ACCOUNT_MANAGER = "Richa Singh";
+
 /** Phase 3: a company's request. */
-export const PARTICIPANT_BANDS: readonly string[] = ["1 (one-to-one)", "2–10", "11–25", "26–50", "51–100", "100+"];
+/** Richa, 10 Dec: one-to-one, then 2–15, 15–20, 20–50 and 50+. */
+export const PARTICIPANT_BANDS: readonly string[] = ["1 (one-to-one)", "2–15", "15–20", "20–50", "50+"];
 
 export const SENIORITY: readonly string[] = ["Front-line staff", "First-time managers", "Middle managers", "Senior leaders", "CXOs and board"];

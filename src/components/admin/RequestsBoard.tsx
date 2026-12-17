@@ -3,9 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { refreshSuggestions, updateRequest } from "@/app/admin/request-actions";
+import { DEFAULT_ACCOUNT_MANAGER } from "@/lib/phase2/options";
 import type { RequestStatus } from "@/lib/requests/data";
 import type { AdminRequestRow, NamedConsultant } from "@/lib/requests/admin";
-import { neededExpertise } from "@/lib/requests/match";
+import { MIN_RATING, neededExpertise } from "@/lib/requests/match";
 import { AdminButton, formatDate, Toast } from "./ui";
 
 type Tab = "open" | "sourcing" | "done" | "all";
@@ -20,9 +21,10 @@ const TABS: { value: Tab; label: string }[] = [
 const STATUS_LABEL: Record<RequestStatus, string> = {
   new: "New",
   sourcing: "Needs sourcing",
-  in_progress: "In progress",
-  recommended: "Recommended",
+  recommended: "Client contacted",
   meeting: "Meeting arranged",
+  in_progress: "Decision pending with client",
+  on_hold: "On hold",
   closed: "Closed",
   cancelled: "Cancelled by company",
 };
@@ -94,7 +96,7 @@ function Editor({ row, consultants, live, onSaved }: { row: AdminRequestRow; con
       <label className="block">
         <span className="eyebrow text-grey-600">Recommend</span>
         <select name="recommended" value={recommended} onChange={(e) => setRecommended(e.target.value)} className={field}>
-          <option value="">Nobody yet</option>
+          <option value="">Nobody yet: sourcing needed</option>
           {suggested.length > 0 && (
             <optgroup label="Suggested">
               {suggested.map((c) => (
@@ -118,7 +120,7 @@ function Editor({ row, consultants, live, onSaved }: { row: AdminRequestRow; con
       <label className="block">
         <span className="eyebrow text-grey-600">Note to the company</span>
         <textarea name="note_to_company" rows={3} value={noteToCompany} onChange={(e) => setNoteToCompany(e.target.value)} className={field} />
-        <span className="mt-1 block text-xs text-grey-500">Shown on their account page. Don’t include the consultant’s name or contact details.</span>
+        <span className="mt-1 block text-xs text-grey-500">Shown on their account page and emailed to them when you save. Don’t include the consultant’s name or contact details.</span>
       </label>
       <label className="block">
         <span className="eyebrow text-grey-600">Internal note</span>
@@ -228,7 +230,7 @@ export function RequestsBoard({ rows, consultants, live }: { rows: AdminRequestR
                       <Detail label="Contact" value={[r.company?.contact_name, r.company?.contact_role].filter(Boolean).join(", ")} />
                       <Detail label="Email" value={r.email && <a href={`mailto:${r.email}`} className="underline decoration-amber">{r.email}</a>} />
                       <Detail label="Phone" value={r.company?.phone} />
-                      <Detail label="Account manager" value={r.company?.account_manager ?? "Not assigned"} />
+                      <Detail label="Account manager" value={r.company?.account_manager ?? DEFAULT_ACCOUNT_MANAGER} />
                       <Detail label="Company industry" value={r.company?.industry} />
                       <Detail label="Expertise needed" value={neededExpertise(r).join(", ")} />
                       <Detail label="Delivery mode · city" value={[r.delivery_mode, r.city].filter(Boolean).join(" · ")} />
@@ -244,7 +246,9 @@ export function RequestsBoard({ rows, consultants, live }: { rows: AdminRequestR
 
                     <h3 className="mt-6 eyebrow text-grey-500">Suggested ({r.matches.length})</h3>
                     {r.matches.length === 0 ? (
-                      <p className="mt-2 text-sm text-grey-700">Nobody in the network matched. Source someone, add them as a consultant, then refresh the suggestions or recommend them directly.</p>
+                      <p className="mt-2 text-sm text-grey-700">
+                        Sourcing needed: nobody rated {MIN_RATING} or above in the network matched. Source someone, add and rate them as a consultant, then refresh the suggestions or recommend them directly.
+                      </p>
                     ) : (
                       <ol className="mt-2 space-y-2">
                         {r.matches.map((m, i) => {
@@ -255,7 +259,7 @@ export function RequestsBoard({ rows, consultants, live }: { rows: AdminRequestR
                               <span className="font-medium">{c?.name ?? "(removed)"}</span>
                               <span className="text-grey-500">{c?.label}</span>
                               <span className="text-grey-700">{m.reason}</span>
-                              <span className="text-xs text-grey-500">score {m.score}</span>
+                              {m.rating !== undefined && <span className="text-xs text-grey-500">rated {m.rating.toFixed(1)} / 5</span>}
                               {c?.day_rate_band && <span className="text-xs text-grey-500">{c.day_rate_band}</span>}
                               {r.interested_consultant_ids.includes(m.consultant_id) && (
                                 <span className="bg-amber px-2 py-0.5 font-label text-[0.6rem] font-bold tracking-[0.08em] text-ink uppercase">Company interested</span>

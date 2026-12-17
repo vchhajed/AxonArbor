@@ -5,7 +5,7 @@ import type { FormState } from "@/app/account-actions";
 import { cancelRequest, postRequest, toggleInterest } from "@/app/request-actions";
 import { ChoiceField, ComboField, FormMessage, KeepValues, MultiChoiceField, SelectField, submitWithoutReset, TextField } from "@/components/accounts/fields";
 import { Button } from "@/components/ui/Button";
-import { CITIES, DAY_RATE_BANDS, DELIVERY_MODES, EXPERTISE, LANGUAGES, PARTICIPANT_BANDS, SENIORITY } from "@/lib/phase2/options";
+import { CITIES, DELIVERY_MODES, EXPERTISE, LANGUAGES, PARTICIPANT_BANDS, SENIORITY } from "@/lib/phase2/options";
 import type { AnonymousConsultant, CompanyRequest, RequestStatus } from "@/lib/requests/data";
 import { neededExpertise } from "@/lib/requests/match";
 
@@ -54,7 +54,7 @@ export function RequestForm() {
           <TextField name="preferred_dates" label="Preferred dates" maxLength={120} hint="e.g. Second half of January" />
           <SelectField name="participants" label="Number of participants" options={PARTICIPANT_BANDS} error={fe.participants} />
           <ChoiceField name="language" label="Language" options={LANGUAGES} error={fe.language} placeholder="Any" />
-          <SelectField name="budget_band" label="Budget per day" options={DAY_RATE_BANDS} error={fe.budget_band} hint="What you can pay the consultant per day. Only Axon Arbor sees this." />
+          <TextField name="budget_band" label="Budget per day" maxLength={60} error={fe.budget_band} hint="What you can pay the consultant per day, e.g. ₹30,000. Only Axon Arbor sees this." />
           <MultiChoiceField name="seniority" label="Participants’ seniority" options={SENIORITY} otherLabel="Other, e.g. Sales team" className="sm:col-span-2 lg:col-span-3" />
         </fieldset>
         <FormMessage error={state.error} ok={state.ok} />
@@ -68,8 +68,9 @@ export function RequestForm() {
 
 const STATUS: Record<RequestStatus, { label: string; text: string }> = {
   new: { label: "Shortlist ready", text: "Here are the closest matches from our network. Your account manager will call you to recommend the best fit." },
-  sourcing: { label: "Finding the right person", text: "Nobody in our network is an exact fit yet. Axon Arbor is finding the right person and will be in touch." },
-  in_progress: { label: "With your account manager", text: "Your account manager is reviewing the shortlist with you." },
+  sourcing: { label: "Finding the right person", text: "Axon Arbor will find the right person and be in touch." },
+  in_progress: { label: "Your decision", text: "Take your time with the shortlist. Your account manager is here if you have questions." },
+  on_hold: { label: "On hold", text: "This request is on hold. Your account manager will pick it up with you when you’re ready." },
   recommended: { label: "Recommendation ready", text: "Axon Arbor has recommended a consultant. Your account manager will set up an introduction." },
   meeting: { label: "Introduction arranged", text: "A three-way meeting with the consultant is being arranged through Axon Arbor." },
   closed: { label: "Closed", text: "This request is closed." },

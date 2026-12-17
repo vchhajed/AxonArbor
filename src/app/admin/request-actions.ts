@@ -3,7 +3,7 @@
 import { after } from "next/server";
 import { getAdminSession } from "@/lib/admin/auth";
 import { ACCOUNT_TABLES, type CompanyProfile } from "@/lib/accounts/data";
-import { requestRecommended } from "@/lib/email/messages";
+import { requestNote, requestRecommended } from "@/lib/email/messages";
 import { sendEmail, siteOrigin } from "@/lib/email/send";
 import { REQUESTS_TABLE, suggest, type CompanyRequest, type RequestStatus } from "@/lib/requests/data";
 import { neededExpertise } from "@/lib/requests/match";
@@ -11,11 +11,11 @@ import { neededExpertise } from "@/lib/requests/match";
 type Result = { ok: true } | { ok: false; error: string };
 
 const SESSION_EXPIRED = "Your session has expired. Please sign in again.";
-const STATUSES: RequestStatus[] = ["new", "sourcing", "in_progress", "recommended", "meeting", "closed", "cancelled"];
+const STATUSES: RequestStatus[] = ["new", "sourcing", "in_progress", "on_hold", "recommended", "meeting", "closed", "cancelled"];
 const now = () => new Date().toISOString();
 const clean = (value: string | null | undefined, max: number) => (value ?? "").trim().slice(0, max) || null;
 
-/** Saves the account manager's handling of a request. Recommending someone emails the company once. */
+/** Saves the account manager's handling of a request. A new recommendation or a new note is emailed to the company. */
 export async function updateRequest(
   id: string,
   changes: { status: string; recommended: string | null; noteToCompany: string; adminNote: string },
@@ -38,28 +38,33 @@ export async function updateRequest(
   if (recommended && recommended !== request.recommended_consultant_id && status === request.status && ["new", "sourcing", "in_progress"].includes(status)) {
     status = "recommended";
   }
-  if (status === "recommended" && !recommended) return { ok: false, error: "Choose who you’re recommending, or pick another status." };
 
+  const note = clean(changes.noteToCompany, 1000);
   const { error } = await db
     .from(REQUESTS_TABLE)
     .update({
       status,
       recommended_consultant_id: recommended,
-      note_to_company: clean(changes.noteToCompany, 1000),
+      note_to_company: note,
       admin_note: clean(changes.adminNote, 2000),
       updated_at: now(),
     })
     .eq("id", id);
   if (error) return { ok: false, error: "Couldn’t save. Please try again." };
 
-  if (recommended && recommended !== request.recommended_consultant_id) {
+  // Richa, 10 Dec: what the company is told on its account page also goes to it by email.
+  const newRecommendation = Boolean(recommended && recommended !== request.recommended_consultant_id);
+  const newNote = Boolean(note && note !== request.note_to_company);
+  if (newRecommendation || newNote) {
     const [{ data: company }, { data: account }] = await Promise.all([
       db.from(ACCOUNT_TABLES.companies).select("*").eq("account_id", request.company_account_id).maybeSingle(),
       db.from(ACCOUNT_TABLES.accounts).select("email").eq("id", request.company_account_id).maybeSingle(),
     ]);
     if (company && account?.email) {
-      const origin = await siteOrigin();
-      after(() => sendEmail({ to: account.email as string, ...requestRecommended((company as CompanyProfile).contact_name, request.topic, `${origin}/account`) }));
+      const contact = (company as CompanyProfile).contact_name;
+      const url = `${await siteOrigin()}/account`;
+      const email = newRecommendation ? requestRecommended(contact, request.topic, url, newNote ? note : null) : requestNote(contact, request.topic, note as string, url);
+      after(() => sendEmail({ to: account.email as string, ...email }));
     }
   }
   return { ok: true };
