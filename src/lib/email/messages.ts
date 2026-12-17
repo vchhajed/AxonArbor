@@ -1,4 +1,4 @@
-/** Wording of the account emails. Draft, awaiting approval (see ACCOUNT_EMAILS in .env.example). */
+/** Wording of the account emails, word for word from "Axon Arbor – Automatic Emails for Review" (Mails 1 and 2 as revised by Richa, 16 Dec). */
 
 const SIGN_OFF = "The Axon Arbor team";
 /** Letters only, so a form can't be used to send someone a link or other text. */
@@ -10,12 +10,20 @@ const lines = (...parts: string[]) => parts.join("\n\n");
 
 export function companyRequestReceived(name: string, confirmUrl: string) {
   return {
-    subject: "We’ve received your registration",
+    // Wording from Richa (16 Dec): keep it word for word.
+    subject: "We've received your registration",
     text: lines(
       `Hi ${firstName(name)},`,
-      "Thank you for registering your organisation with Axon Arbor. We check every organisation before granting access, and we’ll be in touch once yours has been reviewed.",
-      `Please confirm your email address to help us review it: ${confirmUrl}`,
-      "The link works for 7 days. If you didn’t register, you can ignore this email.",
+      [
+        "Thank you for registering your organization with Axon Arbor. We are excited to have you with us. Axon Arbor is India's first and only platform that helps you save time, effort and resources by",
+        "• Recommending you experienced facilitators/ trainers/coaches/ consultants as per your need",
+        "• In your area",
+        "• As per your budget",
+      ].join("\n"),
+      "Thereby, saving you 70% of your admin costs spent towards sourcing, vetting, and empaneling different vendors.",
+      "Our team will get back to you once the review is complete and your log in details are ready.",
+      `Please confirm your email address here: ${confirmUrl}`,
+      "This link is valid for 7 days. If you did not register, you can ignore this email.",
       SIGN_OFF,
     ),
   };
@@ -26,8 +34,10 @@ export function companyWelcome(name: string, company: string, signInUrl: string,
     subject: "Welcome to Axon Arbor",
     text: lines(
       `Hi ${firstName(name)},`,
-      `${company} is approved. You can now sign in: ${signInUrl}`,
-      ...(manager ? [`Your account manager is ${manager}, who will be your point of contact.`] : []),
+      // Wording from Richa (16 Dec): keep it word for word.
+      `Good news! ${company} has its own page active on www.axonarbor.in. We are excited to write the next chapter in L&D innovation with you!`,
+      `You can now sign in to your account: ${signInUrl}`,
+      ...(manager ? [`Your account manager is ${manager}. They will be your main contact for any help or questions.`] : []),
       SIGN_OFF,
     ),
   };
@@ -38,8 +48,9 @@ export function consultantWelcome(name: string, accountUrl: string) {
     subject: "Welcome to Axon Arbor",
     text: lines(
       `Hi ${firstName(name)},`,
-      `Thank you for joining the Axon Arbor network. Your next step is to complete your profile and submit it for review: ${accountUrl}`,
-      "Our team reviews every profile before it goes live, and your name, photo and contact details stay private.",
+      "Thank you for joining the Axon Arbor network.",
+      `Please complete your profile and submit it for review using this link: ${accountUrl}`,
+      "Our team will review your profile before making it live. Your name, photo, and contact details will remain private until then.",
       SIGN_OFF,
     ),
   };
@@ -51,8 +62,9 @@ export function invitedWelcome(name: string, setPasswordUrl: string) {
     subject: "Welcome to Axon Arbor",
     text: lines(
       `Hi ${firstName(name)},`,
-      `Axon Arbor has set up your account. Choose a password to get started: ${setPasswordUrl}`,
-      "The link works for 30 days.",
+      "Your Axon Arbor account has been created.",
+      `Please use the link below to set your password and get started: ${setPasswordUrl}`,
+      "This link is valid for 30 days.",
       SIGN_OFF,
     ),
   };
@@ -63,8 +75,10 @@ export function passwordReset(setPasswordUrl: string) {
     subject: "Reset your Axon Arbor password",
     text: lines(
       "Hello,",
-      `We received a request to reset your password. Choose a new one here: ${setPasswordUrl}`,
-      "The link works once, for one hour. If you didn’t ask for this, you can ignore this email and your password will stay the same.",
+      "We received a request to reset your password.",
+      `You can set a new password using this link: ${setPasswordUrl}`,
+      "This link can be used only once and is valid for one hour.",
+      "If you did not request a password reset, you can ignore this email. Your current password will remain unchanged.",
       SIGN_OFF,
     ),
   };
@@ -72,10 +86,11 @@ export function passwordReset(setPasswordUrl: string) {
 
 export function enquiryReceived(name: string) {
   return {
-    subject: "We’ve received your message",
+    subject: "We've received your message",
     text: lines(
       `Hi ${firstName(name)},`,
-      "Thank you for contacting Axon Arbor. We’ve received your message and someone from our team will be in touch shortly.",
+      "Thank you for contacting Axon Arbor.",
+      "We have received your message. Someone from our team will get back to you shortly.",
       SIGN_OFF,
     ),
   };
@@ -84,28 +99,28 @@ export function enquiryReceived(name: string) {
 /** To the company, when it posts a request. */
 export function requestPosted(name: string, topic: string, suggestions: number, accountUrl: string) {
   return {
-    subject: "We’ve received your request",
+    subject: "We've received your request",
     text: lines(
       `Hi ${firstName(name)},`,
-      `Thank you for your request: “${topic}”.`,
+      `Thank you for submitting your request: "${topic}".`,
       suggestions
-        ? `We’ve suggested ${suggestions === 1 ? "a consultant" : `${suggestions} consultants`} from our network, which you can see in your account: ${accountUrl}`
-        : `We’re finding the right person for this from our wider network, and will be in touch: ${accountUrl}`,
-      "Your account manager will review the shortlist and call you to recommend the best fit.",
+        ? `We have found ${suggestions} ${suggestions === 1 ? "consultant" : "consultants"} from our network who match your requirement. You can check their details in your account: ${accountUrl}`
+        : `We are looking for the right consultant through our wider network. We will update you once we find a suitable person: ${accountUrl}`,
+      "Your account manager will review the options and contact you to recommend the best consultant.",
       SIGN_OFF,
     ),
   };
 }
 
-/** To the company, when Axon Arbor recommends a consultant; with the account manager's note, if any. */
-export function requestRecommended(name: string, topic: string, accountUrl: string, note?: string | null) {
+/** To the company, when Axon Arbor recommends a consultant. */
+export function requestRecommended(name: string, topic: string, accountUrl: string) {
   return {
     subject: "Our recommendation for your request",
     text: lines(
       `Hi ${firstName(name)},`,
-      `We’ve recommended a consultant for “${topic}”. You can see the recommendation in your account: ${accountUrl}`,
-      ...(note ? [`A note from your account manager:\n${note}`] : []),
-      "Your account manager will be in touch to set up an introduction.",
+      `We have recommended a consultant for your request: "${topic}".`,
+      `You can check the recommendation in your account: ${accountUrl}`,
+      "Your account manager will contact you to arrange an introduction.",
       SIGN_OFF,
     ),
   };
@@ -124,9 +139,11 @@ export function newRequestAlert(company: string, topic: string, suggestions: num
   return {
     subject: `New request from ${company.slice(0, 80)}`,
     text: lines(
-      `${company} has posted a request: “${topic}”.`,
-      suggestions ? `${suggestions} consultant${suggestions === 1 ? "" : "s"} suggested.` : "No consultant in the network matched: this one needs sourcing.",
-      `Review it: ${adminUrl}`,
+      `${company} has posted a new request: "${topic}".`,
+      suggestions
+        ? `${suggestions} ${suggestions === 1 ? "consultant has" : "consultants have"} been suggested for this request.`
+        : "No matching consultant was found in the current network. Your team needs to find a suitable consultant.",
+      `You can review the request here: ${adminUrl}`,
     ),
   };
 }
