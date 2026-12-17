@@ -31,7 +31,8 @@ import { companyRequestReceived, consultantWelcome, passwordReset } from "@/lib/
 import { emailsEnabled, sendEmail, siteOrigin } from "@/lib/email/send";
 import { readChoice, readList, readMulti } from "@/lib/phase2/choices";
 import { DAY_RATE_BANDS, DELIVERY_MODES, EMAIL_RE, emailDomain, EMPLOYEE_BANDS, INDUSTRIES, isWorkEmail, LANGUAGES } from "@/lib/phase2/options";
-import { isLinkedIn, isPhone, normaliseUrl } from "@/lib/phase2/validate";
+import { phoneError } from "@/lib/phase2/phone";
+import { isLinkedIn, normaliseUrl } from "@/lib/phase2/validate";
 import { clearAttempts, clientIp, isLimited, recordAttempt } from "@/lib/security/rate-limit";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { FILES_BUCKET, MEDIA_BUCKET, SUPABASE_URL } from "@/lib/supabase/config";
@@ -174,7 +175,8 @@ async function signUpCompanyInner(_prev: FormState, form: FormData): Promise<For
   if (!EMAIL_RE.test(email)) fieldErrors.email = "Please enter a valid email address.";
   else if (!isWorkEmail(email)) fieldErrors.email = "Please use your company email address (not Gmail, Yahoo, Outlook or similar).";
   if (values.website && !website) fieldErrors.website = "Please enter a web address, e.g. yourcompany.com";
-  if (values.phone && !isPhone(values.phone)) fieldErrors.phone = "Please enter a valid phone number.";
+  const badPhone = phoneError(values.phone);
+  if (badPhone) fieldErrors.phone = badPhone;
   if (values.employee_count && !EMPLOYEE_BANDS.includes(values.employee_count as never)) fieldErrors.employee_count = "Please choose from the list.";
   if (form.get("city") === "Other" && !values.city) fieldErrors.city = "Please type your city.";
   const pw = passwordProblem(password);
@@ -383,7 +385,8 @@ function readProfile(form: FormData) {
 
 function profileErrors(p: ReturnType<typeof readProfile>, submitting: boolean, accountId: string, form: FormData) {
   const e: Record<string, string> = {};
-  if (p.phone && !isPhone(p.phone)) e.phone = "Please enter a valid phone number.";
+  const badPhone = phoneError(p.phone ?? "");
+  if (badPhone) e.phone = badPhone;
   // "Other" chosen but nothing typed
   if (form.get("city") === "Other" && !p.city) e.city = "Please type your city.";
   if (p.expertise.length > MAX_EXPERTISE) e.expertise = `Please choose up to ${MAX_EXPERTISE} areas of expertise.`;
@@ -636,7 +639,8 @@ async function saveCompanyProfileInner(_prev: FormState, form: FormData): Promis
   if (!companyName) fieldErrors.company_name = "Please enter your company name.";
   if (!contactName) fieldErrors.contact_name = "Please enter your name.";
   if (websiteRaw && !website) fieldErrors.website = "Please enter a web address, e.g. yourcompany.com";
-  if (phone && !isPhone(phone)) fieldErrors.phone = "Please enter a valid phone number.";
+  const badPhone = phoneError(phone);
+  if (badPhone) fieldErrors.phone = badPhone;
   if (employeeCount && !EMPLOYEE_BANDS.includes(employeeCount as never)) fieldErrors.employee_count = "Please choose from the list.";
   if (form.get("city") === "Other" && !city) fieldErrors.city = "Please type your city.";
   if (Object.keys(fieldErrors).length) return { error: "Please check the highlighted fields.", fieldErrors };

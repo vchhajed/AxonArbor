@@ -2,6 +2,7 @@
 
 import { createContext, startTransition, useContext, useEffect, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { splitList } from "@/lib/phase2/options";
+import { joinPhone, OTHER_COUNTRY, PHONE_COUNTRIES, phoneLength, splitPhone, typedDigits } from "@/lib/phase2/phone";
 
 /**
  * Submits through the action without React's automatic form reset, so a
@@ -95,6 +96,59 @@ export function TextField({
       ) : (
         <input type={type} {...props} />
       )}
+    </Wrap>
+  );
+}
+
+/**
+ * Country code, then a box that takes digits only, up to that country's length.
+ * The form sends both joined in one hidden field, e.g. "+91 9876543210".
+ */
+export function PhoneField({ defaultValue, ...base }: Base & { defaultValue?: string | null }) {
+  const initial = splitPhone(String(useSubmitted(base.name, defaultValue)));
+  const [country, setCountry] = useState(initial.country);
+  const [digits, setDigits] = useState(initial.digits);
+  const { min, max } = phoneLength(country);
+  // Side by side, so neither part takes the full width.
+  const style = `${control.replace("w-full", "")} ${base.error ? "border-b-2 border-ink" : "border-grey-300"}`;
+  const hint =
+    country === OTHER_COUNTRY
+      ? "Type the country code, then the number."
+      : (base.hint ?? (min === max ? `${min} digits, no spaces.` : `${min}–${max} digits, no spaces.`));
+  return (
+    <Wrap {...base} hint={hint}>
+      <div className="flex gap-3">
+        <select
+          aria-label="Country"
+          value={country}
+          onChange={(e) => {
+            setCountry(e.target.value);
+            setDigits((d) => typedDigits(d, e.target.value));
+          }}
+          className={`${style} w-24 shrink-0`}
+        >
+          {PHONE_COUNTRIES.map((c) => (
+            <option key={c.dial} value={c.dial} title={c.name}>
+              {c.code} +{c.dial}
+            </option>
+          ))}
+          <option value={OTHER_COUNTRY}>Other</option>
+        </select>
+        <input
+          id={`f-${base.name}`}
+          type="tel"
+          inputMode="numeric"
+          autoComplete="tel-national"
+          required={base.required}
+          value={digits}
+          placeholder={country === OTHER_COUNTRY ? "Country code and number" : "9".repeat(min)}
+          onChange={(e) => setDigits(typedDigits(e.target.value, country))}
+          aria-invalid={base.error ? true : undefined}
+          aria-describedby={describedBy(base.name, base.error, hint)}
+          className={`${style} min-w-0 flex-1`}
+        />
+      </div>
+      <input type="hidden" name={base.name} value={joinPhone(country, digits)} />
     </Wrap>
   );
 }

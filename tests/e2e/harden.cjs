@@ -33,18 +33,25 @@ async function cleanup() {
   await co.check("input[name=terms]");
   await co.fill("#f-website", "javascript:alert(1)");
   await co.fill("#f-phone", "call me");
+  ok((await co.inputValue("#f-phone")) === "", "letters can't be typed in the phone box");
+  await co.fill("#f-phone", "98765abc43210999");
+  ok((await co.inputValue("#f-phone")) === "9876543210", "phone box keeps digits only, 10 for India");
+  await co.fill("#f-phone", "+91 98765 43210");
+  ok((await co.inputValue("#f-phone")) === "9876543210", "a pasted +91 number keeps just the 10 digits");
+  await co.fill("#f-phone", "98765");
   await co.click("button[type=submit]");
   await co.waitForSelector("#f-email-error");
   ok((await co.locator("#f-website-error").count()) === 1, "bad website rejected");
-  ok((await co.locator("#f-phone-error").count()) === 1, "bad phone rejected");
+  ok((await co.locator("#f-phone-error").innerText()).includes("10-digit number for India"), "short Indian number rejected");
   ok((await co.inputValue("#f-password")) === "testpass123", "password kept after error");
   await co.fill("#f-email", ME);
   await co.fill("#f-website", "examplehotels.in");
-  await co.fill("#f-phone", "+91 11 4000 1234");
+  await co.fill("#f-phone", "1140001234");
   await co.click("button[type=submit]");
   await co.waitForURL("**/join/company/thanks");
-  const { data: comp } = await db.from("axon_arbor_company_profiles").select("website").eq("email_domain", "example-test.in").single();
+  const { data: comp } = await db.from("axon_arbor_company_profiles").select("website,phone").eq("email_domain", "example-test.in").single();
   ok(comp.website === "https://examplehotels.in/", `website normalised: ${comp.website}`);
+  ok(comp.phone === "+91 1140001234", `phone saved with the country code: ${comp.phone}`);
 
   // consultant
   await c.goto(base + "/join/consultant");
@@ -67,7 +74,7 @@ async function cleanup() {
   ok(true, "duplicate email refused");
 
   // tampered photo and non-LinkedIn link
-  await c.fill("#f-phone", "+91 98765 43210");
+  await c.fill("#f-phone", "9876543210");
   await pick(c, "city", "Mumbai");
   await c.fill("#f-years_experience", "12");
   await pick(c, "expertise", "Executive Coaching");
