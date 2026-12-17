@@ -92,7 +92,8 @@ export async function aiMatches(consultants: ConsultantProfile[], need: RequestN
           .slice(0, MAX_CANDIDATES)
           .map(({ c }) => c);
 
-  const model = process.env.GEMINI_MODEL || "gemini-flash-latest";
+  // Flash-lite: about 1s per request on the free tier, where the larger models were overloaded or slower than the timeout (17 Dec).
+  const model = process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";
   let picks: { id: string; fit: number; reason: string; note: string }[];
   try {
     const res = await fetch(`${API}/models/${model}:generateContent`, {
