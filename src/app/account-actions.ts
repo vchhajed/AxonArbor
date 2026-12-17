@@ -348,6 +348,9 @@ async function confirmCompanyEmailInner(_prev: FormState, form: FormData): Promi
 
 /* ---------- consultant profile ---------- */
 
+/** Richa, 4 Dec: "expertise one, two and three". */
+const MAX_EXPERTISE = 3;
+
 const REQUIRED_PROFILE_FIELDS = ["full_name", "phone", "city", "expertise", "years_experience", "industries", "delivery_mode", "languages", "bio"] as const;
 
 /** Photos must be ones this consultant uploaded to our storage. */
@@ -355,7 +358,7 @@ const photoPrefix = (accountId: string) => `${SUPABASE_URL}/storage/v1/object/pu
 const photoPath = (url: string) => url.split(`/object/public/${MEDIA_BUCKET}/`)[1];
 
 function readProfile(form: FormData) {
-  const expertise = readList(form, "expertise");
+  const expertise = readList(form, "expertise", 80, MAX_EXPERTISE + 1); // one over, so too many is caught
   const years = text(form, "years_experience", 3);
   const linkedin = text(form, "linkedin_url", 300);
   return {
@@ -383,6 +386,7 @@ function profileErrors(p: ReturnType<typeof readProfile>, submitting: boolean, a
   if (p.phone && !isPhone(p.phone)) e.phone = "Please enter a valid phone number.";
   // "Other" chosen but nothing typed
   if (form.get("city") === "Other" && !p.city) e.city = "Please type your city.";
+  if (p.expertise.length > MAX_EXPERTISE) e.expertise = `Please choose up to ${MAX_EXPERTISE} areas of expertise.`;
   if (p.delivery_mode && !DELIVERY_MODES.includes(p.delivery_mode as never)) e.delivery_mode = "Please choose from the list.";
   if (p.day_rate_band && !DAY_RATE_BANDS.includes(p.day_rate_band as never)) e.day_rate_band = "Please choose from the list.";
   if (p.years_experience !== null && (!Number.isInteger(p.years_experience) || p.years_experience < 0 || p.years_experience > 60)) {
