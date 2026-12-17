@@ -1,6 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { siteUrl } from "@/content/site";
+import { emailHtml } from "./layout";
 
 export type Email = { to: string; subject: string; text: string };
 
@@ -32,7 +33,7 @@ export async function sendEmail({ to, subject, text }: Email): Promise<void> {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: config.headers,
-      body: JSON.stringify({ from: config.from, to: [to], subject, text }),
+      body: JSON.stringify({ from: config.from, to: [to], subject, text, html: emailHtml(subject, text) }),
     });
     if (!res.ok) console.error("[email] Resend refused the email:", res.status, (await res.text()).slice(0, 300));
   } catch (error) {
@@ -48,7 +49,7 @@ export async function sendEmails(emails: Email[]): Promise<boolean> {
     const res = await fetch("https://api.resend.com/emails/batch", {
       method: "POST",
       headers: config.headers,
-      body: JSON.stringify(emails.map(({ to, subject, text }) => ({ from: config.from, to: [to], subject, text }))),
+      body: JSON.stringify(emails.map(({ to, subject, text }) => ({ from: config.from, to: [to], subject, text, html: emailHtml(subject, text) }))),
     });
     if (!res.ok) console.error("[email] Resend refused the batch:", res.status, (await res.text()).slice(0, 300));
     return res.ok;

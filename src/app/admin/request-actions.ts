@@ -52,7 +52,8 @@ export async function updateRequest(
     .eq("id", id);
   if (error) return { ok: false, error: "Couldn’t save. Please try again." };
 
-  // Richa, 10 Dec: what the company is told on its account page also goes to it by email.
+  // Richa, 10 Dec: what the company is told on its account page also goes to it by email. A new
+  // recommendation sends Mail 4 (approved wording, no note); a changed note on its own sends the note.
   const newRecommendation = Boolean(recommended && recommended !== request.recommended_consultant_id);
   const newNote = Boolean(note && note !== request.note_to_company);
   if (newRecommendation || newNote) {
@@ -63,7 +64,7 @@ export async function updateRequest(
     if (company && account?.email) {
       const contact = (company as CompanyProfile).contact_name;
       const url = `${await siteOrigin()}/account`;
-      const email = newRecommendation ? requestRecommended(contact, request.topic, url, newNote ? note : null) : requestNote(contact, request.topic, note as string, url);
+      const email = newRecommendation ? requestRecommended(contact, request.topic, url) : requestNote(contact, request.topic, note as string, url);
       after(() => sendEmail({ to: account.email as string, ...email }));
     }
   }
