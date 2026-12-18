@@ -12,6 +12,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const cleanup = async () => {
   await db.from("axon_arbor_accounts").delete().like("email", "e2e.req.%@example-test.in");
   await db.from("axon_arbor_rate_limits").delete().like("key", "request:%");
+  await db.from("axon_arbor_request_tags").delete().like("name", "%(test)");
 };
 
 let rated = false; // the 20261211 migration (ratings) has run
@@ -198,6 +199,28 @@ async function liveConsultant(email, name, profile) {
   ok(offReq && (offReq.status === "new" || offReq.status === "sourcing"), "the request is on the board with suggestions worked out");
   await wait(1500);
   ok(emails().length === before, "nobody is emailed for an offline request");
+
+  // Team tags and "Done" (Richa, 18 Dec; needs the 20261218 migration)
+  if (!(await db.from("axon_arbor_request_tags").select("name").limit(1)).error) {
+    await a.goto(base + "/admin/requests");
+    await a.click("button[aria-expanded]:has-text('Coaching for new GMs, offline (test)')");
+    await a.fill("input[aria-label='New tag']", "Awaiting PO (test)");
+    await a.press("input[aria-label='New tag']", "Enter");
+    await a.selectOption("select[name=status]", "done");
+    await a.click("button:text-is('Save')");
+    await a.waitForSelector("text=Saved");
+    const { data: tagged } = await db.from("axon_arbor_requests").select("status, tags").eq("company_account_id", offline.id).single();
+    ok(tagged.status === "done" && tagged.tags.includes("Awaiting PO (test)"), "a request can be tagged and marked Done");
+    ok((await db.from("axon_arbor_request_tags").select("name").eq("name", "Awaiting PO (test)")).data?.length === 1, "a new tag joins the team's list");
+    await a.goto(base + "/admin/requests");
+    await a.click("[role=tab]:has-text('Done')");
+    ok((await a.locator("button[aria-expanded]:has-text('Coaching for new GMs, offline (test)') >> text=Awaiting PO (test)").count()) === 1, "Done requests are under Done & closed, with their tags");
+    await a.click("summary:has-text('Manage tags')");
+    await a.click("button[aria-label='Delete tag Awaiting PO (test) from every request']");
+    await a.waitForSelector("text=removed");
+    const { data: untagged } = await db.from("axon_arbor_requests").select("tags").eq("company_account_id", offline.id).single();
+    ok(!untagged.tags.includes("Awaiting PO (test)"), "deleting a tag removes it from every request");
+  } else console.log("SKIP tags: run supabase/migrations/20261218000000_axon_arbor_request_done_and_tags.sql first");
 
   await b.close();
   await cleanup();
