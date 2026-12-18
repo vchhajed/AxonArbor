@@ -57,9 +57,9 @@ function bandRank(band: string | null): number | null {
   if (!band || band === "Prefer not to say") return null;
   const i = DAY_RATE_BANDS.indexOf(band);
   if (i >= 0) return i;
-  // Legacy: below 25k ≈ 15–25k, 25–50k, 50k–1L ≈ 50–75k
+  // Legacy: below 25k ≈ 15–25k, 25–50k, 50k–1L ≈ 50–75k, below 10k ≈ 10–15k
   const legacy = LEGACY_DAY_RATE_BANDS.indexOf(band);
-  return legacy >= 0 ? [2, 3, 4][legacy] : null;
+  return legacy >= 0 ? [1, 2, 3, 0][legacy] : null;
 }
 
 export function scoreConsultant(c: MatchableConsultant, need: RequestNeed): Match | null {
