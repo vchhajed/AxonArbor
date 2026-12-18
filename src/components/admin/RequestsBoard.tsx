@@ -2,11 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
-import { refreshSuggestions, updateRequest } from "@/app/admin/request-actions";
+import { deleteRequestTag, refreshSuggestions, updateRequest } from "@/app/admin/request-actions";
 import { DEFAULT_ACCOUNT_MANAGER } from "@/lib/phase2/options";
 import type { RequestStatus } from "@/lib/requests/data";
 import type { AdminRequestRow, NamedConsultant } from "@/lib/requests/admin";
 import { MIN_RATING, neededExpertise } from "@/lib/requests/match";
+import { FINISHED_STATUSES } from "@/lib/requests/status";
 import { AdminButton, formatDate, Toast } from "./ui";
 
 type Tab = "open" | "sourcing" | "done" | "all";
@@ -14,7 +15,7 @@ type Tab = "open" | "sourcing" | "done" | "all";
 const TABS: { value: Tab; label: string }[] = [
   { value: "open", label: "Open" },
   { value: "sourcing", label: "Needs sourcing" },
-  { value: "done", label: "Closed" },
+  { value: "done", label: "Done & closed" },
   { value: "all", label: "All" },
 ];
 
@@ -25,6 +26,7 @@ const STATUS_LABEL: Record<RequestStatus, string> = {
   meeting: "Meeting arranged",
   in_progress: "Decision pending with client",
   on_hold: "On hold",
+  done: "Done: deal closed",
   closed: "Closed",
   cancelled: "Cancelled by company",
 };
@@ -32,7 +34,7 @@ const STATUS_LABEL: Record<RequestStatus, string> = {
 function inTab(r: AdminRequestRow, tab: Tab) {
   if (tab === "all") return true;
   if (tab === "sourcing") return r.status === "sourcing";
-  const done = r.status === "closed" || r.status === "cancelled";
+  const done = FINISHED_STATUSES.includes(r.status);
   return tab === "done" ? done : !done;
 }
 
@@ -46,12 +48,26 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function Editor({ row, consultants, live, onSaved }: { row: AdminRequestRow; consultants: Record<string, NamedConsultant>; live: NamedConsultant[]; onSaved: (message: string, tone?: "info" | "error") => void }) {
+function Editor({
+  row,
+  consultants,
+  live,
+  allTags,
+  onSaved,
+}: {
+  row: AdminRequestRow;
+  consultants: Record<string, NamedConsultant>;
+  live: NamedConsultant[];
+  allTags: string[] | null;
+  onSaved: (message: string, tone?: "info" | "error") => void;
+}) {
   const router = useRouter();
   const [status, setStatus] = useState<RequestStatus>(row.status);
   const [recommended, setRecommended] = useState(row.recommended_consultant_id ?? "");
   const [noteToCompany, setNoteToCompany] = useState(row.note_to_company ?? "");
   const [adminNote, setAdminNote] = useState(row.admin_note ?? "");
+  const [tags, setTags] = useState<string[]>(row.tags ?? []);
+  const [newTag, setNewTag] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -61,7 +77,7 @@ function Editor({ row, consultants, live, onSaved }: { row: AdminRequestRow; con
   async function save() {
     setBusy(true);
     setError(null);
-    const result = await updateRequest(row.id, { status, recommended: recommended || null, noteToCompany, adminNote }).catch(() => ({
+    const result = await updateRequest(row.id, { status, recommended: recommended || null, noteToCompany, adminNote, ...(allTags && { tags }) }).catch(() => ({
       ok: false as const,
       error: "Couldn’t reach the server. Please try again.",
     }));
@@ -117,6 +133,62 @@ function Editor({ row, consultants, live, onSaved }: { row: AdminRequestRow; con
           )}
         </select>
       </label>
+      {allTags ? (
+        <div className="md:col-span-2">
+          <span className="eyebrow text-grey-600">Tags</span>
+          <span className="mt-1 block text-xs text-grey-500">Your own labels for this request, e.g. “Awaiting PO”. Only the Axon Arbor team sees them.</span>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {tags.map((t) => (
+              <span key={t} className="inline-flex items-center gap-1 border border-grey-300 py-1 pr-1 pl-3 text-sm">
+                {t}
+                <button type="button" onClick={() => setTags(tags.filter((x) => x !== t))} aria-label={`Remove tag ${t}`} className="px-1.5 text-grey-500 hover:text-ink">
+                  ×
+                </button>
+              </span>
+            ))}
+            {allTags.some((t) => !tags.includes(t)) && (
+              <select
+                value=""
+                onChange={(e) => e.target.value && setTags([...tags, e.target.value])}
+                aria-label="Add a tag"
+                className="border border-grey-300 bg-paper px-3 py-1.5 text-sm"
+              >
+                <option value="">Add a tag…</option>
+                {allTags
+                  .filter((t) => !tags.includes(t))
+                  .map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+              </select>
+            )}
+            <form
+              className="flex items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const t = newTag.trim().replace(/\s+/g, " ").slice(0, 40);
+                if (t && !tags.includes(t)) setTags([...tags, t]);
+                setNewTag("");
+              }}
+            >
+              <input
+                value={newTag}
+                onChange={(e) => setNewTag(e.target.value)}
+                maxLength={40}
+                placeholder="New tag"
+                aria-label="New tag"
+                className="w-40 border border-grey-300 bg-paper px-3 py-1.5 text-sm focus:border-ink focus:outline-none"
+              />
+              <AdminButton size="sm" type="submit" disabled={!newTag.trim()}>
+                Add
+              </AdminButton>
+            </form>
+          </div>
+        </div>
+      ) : (
+        <p className="text-xs text-grey-500 md:col-span-2">Tags and “Done” need the 20261218 database update.</p>
+      )}
       <label className="block">
         <span className="eyebrow text-grey-600">Note to the company</span>
         <textarea name="note_to_company" rows={3} value={noteToCompany} onChange={(e) => setNoteToCompany(e.target.value)} className={field} />
@@ -144,8 +216,20 @@ function Editor({ row, consultants, live, onSaved }: { row: AdminRequestRow; con
   );
 }
 
-export function RequestsBoard({ rows, consultants, live }: { rows: AdminRequestRow[]; consultants: Record<string, NamedConsultant>; live: NamedConsultant[] }) {
+export function RequestsBoard({
+  rows,
+  consultants,
+  live,
+  tags,
+}: {
+  rows: AdminRequestRow[];
+  consultants: Record<string, NamedConsultant>;
+  live: NamedConsultant[];
+  tags: string[] | null;
+}) {
+  const router = useRouter();
   const [tab, setTab] = useState<Tab>("open");
+  const [tagFilter, setTagFilter] = useState("");
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; tone: "info" | "error" } | null>(null);
@@ -154,9 +238,20 @@ export function RequestsBoard({ rows, consultants, live }: { rows: AdminRequestR
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return rows.filter(
-      (r) => inTab(r, tab) && (!q || [r.topic, ...neededExpertise(r), r.company?.company_name, r.email, r.city].some((v) => v?.toLowerCase().includes(q))),
+      (r) =>
+        inTab(r, tab) &&
+        (!tagFilter || (r.tags ?? []).includes(tagFilter)) &&
+        (!q || [r.topic, ...neededExpertise(r), r.company?.company_name, r.email, r.city, ...(r.tags ?? [])].some((v) => v?.toLowerCase().includes(q))),
     );
-  }, [rows, tab, query]);
+  }, [rows, tab, query, tagFilter]);
+
+  async function removeTag(name: string) {
+    const result = await deleteRequestTag(name).catch(() => ({ ok: false as const, error: "Couldn’t reach the server." }));
+    if (!result.ok) return notify(result.error, "error");
+    if (tagFilter === name) setTagFilter("");
+    notify(`Tag “${name}” removed`);
+    router.refresh();
+  }
 
   function notify(message: string, tone: "info" | "error" = "info") {
     setToast({ message, tone });
@@ -188,7 +283,38 @@ export function RequestsBoard({ rows, consultants, live }: { rows: AdminRequestR
           aria-label="Search requests"
           className="min-w-56 flex-1 border border-grey-200 bg-paper px-4 py-2 text-sm focus:border-ink focus:outline-none"
         />
+        {tags && tags.length > 0 && (
+          <select
+            value={tagFilter}
+            onChange={(e) => setTagFilter(e.target.value)}
+            aria-label="Filter by tag"
+            className="border border-grey-200 bg-paper px-3 py-2 text-sm focus:border-ink focus:outline-none"
+          >
+            <option value="">All tags</option>
+            {tags.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
+      {tags && tags.length > 0 && (
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer text-grey-600">Manage tags</summary>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {tags.map((t) => (
+              <li key={t} className="inline-flex items-center gap-1 border border-grey-300 py-1 pr-1 pl-3">
+                {t}
+                <button type="button" onClick={() => removeTag(t)} aria-label={`Delete tag ${t} from every request`} className="px-1.5 text-grey-500 hover:text-ink">
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-grey-500">× deletes a tag from the list and from every request that has it.</p>
+        </details>
+      )}
 
       {visible.length === 0 ? (
         <div className="mt-6 border border-dashed border-grey-300 bg-paper px-6 py-16 text-center text-grey-600">
@@ -213,6 +339,11 @@ export function RequestsBoard({ rows, consultants, live }: { rows: AdminRequestR
                       {r.company?.company_name ?? r.email} · {neededExpertise(r).join(", ")}
                     </span>
                   </span>
+                  {(r.tags ?? []).map((t) => (
+                    <span key={t} className="border border-grey-300 px-2 py-0.5 text-xs text-grey-700">
+                      {t}
+                    </span>
+                  ))}
                   <span
                     className={`inline-block px-2 py-0.5 font-label text-[0.65rem] font-bold tracking-[0.08em] uppercase ${fresh ? "bg-amber text-ink" : "bg-grey-100 text-grey-700"}`}
                   >
@@ -275,7 +406,7 @@ export function RequestsBoard({ rows, consultants, live }: { rows: AdminRequestR
                         })}
                       </ol>
                     )}
-                    <Editor key={`${r.id}-${r.updated_at}`} row={r} consultants={{ ...consultants, ...Object.fromEntries(live.map((c) => [c.id, c])) }} live={live} onSaved={notify} />
+                    <Editor key={`${r.id}-${r.updated_at}`} row={r} consultants={{ ...consultants, ...Object.fromEntries(live.map((c) => [c.id, c])) }} live={live} allTags={tags} onSaved={notify} />
                   </div>
                 )}
               </li>

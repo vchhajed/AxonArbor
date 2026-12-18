@@ -177,12 +177,19 @@ export function PasswordInput({ className, ...props }: Omit<ComponentProps<"inpu
   );
 }
 
+/** Options are plain values, or { value, label } where they differ (e.g. an id and a name). */
 export function SelectField({
   options,
   defaultValue,
   placeholder = "Choose…",
+  onValueChange,
   ...base
-}: Base & { options: readonly string[]; defaultValue?: string | null; placeholder?: string }) {
+}: Base & {
+  options: readonly (string | { value: string; label: string })[];
+  defaultValue?: string | null;
+  placeholder?: string;
+  onValueChange?: (value: string) => void;
+}) {
   const value = useSubmitted(base.name, defaultValue);
   return (
     <Wrap {...base}>
@@ -191,16 +198,20 @@ export function SelectField({
         name={base.name}
         required={base.required}
         defaultValue={value}
+        onChange={onValueChange && ((e) => onValueChange(e.target.value))}
         aria-invalid={base.error ? true : undefined}
         aria-describedby={describedBy(base.name, base.error, base.hint)}
         className={`${control} ${base.error ? "border-b-2 border-error" : "border-grey-300"}`}
       >
         <option value="">{placeholder}</option>
-        {options.map((o) => (
-          <option key={o} value={o}>
-            {o}
-          </option>
-        ))}
+        {options.map((o) => {
+          const { value: v, label } = typeof o === "string" ? { value: o, label: o } : o;
+          return (
+            <option key={v} value={v}>
+              {label}
+            </option>
+          );
+        })}
       </select>
     </Wrap>
   );

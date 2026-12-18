@@ -178,6 +178,27 @@ async function liveConsultant(email, name, profile) {
 
   ok((await co.locator("li[aria-label='Basket weaving offsite (test)'] button:has-text('Cancel request')").count()) === 1, "an open request can be cancelled");
 
+  // Admin adds an offline request for a new company (Richa, 18 Dec: use it like a CRM)
+  const before = emails().length;
+  await a.goto(base + "/admin/requests");
+  await a.click("button:has-text('Add request')");
+  await a.selectOption("#f-company_id", "new");
+  await a.fill("#f-new_company_name", "Offline Hotels (test)");
+  await a.fill("#f-new_contact_name", "Phone Caller");
+  await a.fill("#f-new_contact_email", "e2e.req.offline@example-test.in");
+  await pick(a, "expertise", "Executive Coaching");
+  await a.fill("#f-topic", "Coaching for new GMs, offline (test)");
+  await a.click("button:has-text('Add request') >> nth=-1");
+  await a.waitForSelector("[role=status]:has-text('Request added'), [role=alert]", { timeout: 30000 });
+  const added = await a.locator("section[aria-label='Add a request'] [role=status], section[aria-label='Add a request'] [role=alert]").first().innerText();
+  ok(added.includes("Request added"), "admin adds an offline request: " + added.slice(0, 80));
+  const { data: offline } = await db.from("axon_arbor_accounts").select("id, status, role").eq("email", "e2e.req.offline@example-test.in").single();
+  ok(offline?.role === "company" && offline?.status === "approved", "the new company is created, already approved");
+  const { data: offReq } = await db.from("axon_arbor_requests").select("status, matches").eq("company_account_id", offline.id).single();
+  ok(offReq && (offReq.status === "new" || offReq.status === "sourcing"), "the request is on the board with suggestions worked out");
+  await wait(1500);
+  ok(emails().length === before, "nobody is emailed for an offline request");
+
   await b.close();
   await cleanup();
   console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");

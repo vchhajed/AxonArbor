@@ -6,8 +6,10 @@ import { anonymiseBio, pseudonym, topMatches, type Match, type RequestNeed } fro
 
 export const REQUESTS_TABLE = "axon_arbor_requests";
 
-/** in_progress shows as "Decision pending with client"; on_hold needs the 20261211 migration. */
-export type RequestStatus = "new" | "sourcing" | "in_progress" | "on_hold" | "recommended" | "meeting" | "closed" | "cancelled";
+/** in_progress shows as "Decision pending with client"; on_hold needs the 20261211 migration, done the 20261218 one. */
+export type RequestStatus = "new" | "sourcing" | "in_progress" | "on_hold" | "recommended" | "meeting" | "done" | "closed" | "cancelled";
+
+export const REQUEST_TAGS_TABLE = "axon_arbor_request_tags";
 
 export type CompanyRequest = {
   id: string;
@@ -30,6 +32,8 @@ export type CompanyRequest = {
   recommended_consultant_id: string | null;
   note_to_company: string | null;
   admin_note: string | null;
+  /** The team's own tags (admin only); missing until the 20261218 migration has run. */
+  tags?: string[];
   created_at: string;
   updated_at: string;
 };
@@ -109,7 +113,7 @@ export async function getCompanyRequests(
   const byId = new Map(profiles.map((p) => [p.account_id, p]));
   return requests.map((request) => ({
     // The team's own notes stay on the server: this goes to the company's browser.
-    request: { ...request, admin_note: null, matches: request.matches.map(({ note: _note, ...m }) => m) },
+    request: { ...request, admin_note: null, tags: [], matches: request.matches.map(({ note: _note, ...m }) => m) },
     // A consultant who has since been taken down or removed drops out of the list.
     suggestions: withRecommendation(request).flatMap((m) => {
       const p = byId.get(m.consultant_id);
