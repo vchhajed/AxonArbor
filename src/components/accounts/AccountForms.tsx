@@ -21,7 +21,7 @@ import { CITIES, DAY_RATE_BANDS, DELIVERY_MODES, EMPLOYEE_BANDS, EXPERTISE, INDU
 import { FILES_BUCKET, MEDIA_BUCKET } from "@/lib/supabase/config";
 import { initials } from "@/components/sections/PersonCard";
 import { createPublicClient } from "@/lib/supabase/public";
-import { CheckboxField, ChoiceField, ComboField, FormMessage, KeepValues, MultiChoiceField, submitWithoutReset, SelectField, TextField } from "./fields";
+import { CheckboxField, ChoiceField, ComboField, FormMessage, KeepValues, MultiChoiceField, submitWithoutReset, SelectField, PhoneField, TextField } from "./fields";
 
 const initial: FormState = { error: null };
 
@@ -95,7 +95,7 @@ export function ConsultantProfileForm({ profile }: { profile: ConsultantProfile 
         <fieldset className="grid gap-x-8 gap-y-7 sm:grid-cols-2">
           <legend className="mb-6 font-serif text-2xl">About you</legend>
           <TextField name="full_name" label="Full name" required defaultValue={profile.full_name} error={fe.full_name} />
-          <TextField name="phone" label="Mobile number" type="tel" required defaultValue={profile.phone} error={fe.phone} hint="Include the country code." />
+          <PhoneField name="phone" label="Mobile number" required defaultValue={profile.phone} error={fe.phone} />
           <ChoiceField
             name="city"
             label="City / base location"
@@ -380,7 +380,7 @@ export function CompanyProfileForm({ company }: { company: CompanyProfile }) {
           <SelectField name="employee_count" label="Number of employees" options={EMPLOYEE_BANDS} defaultValue={company.employee_count} error={fe.employee_count} />
           <TextField name="contact_name" label="Your name" required defaultValue={company.contact_name} error={fe.contact_name} />
           <TextField name="contact_role" label="Your role" defaultValue={company.contact_role} />
-          <TextField name="phone" label="Phone" type="tel" defaultValue={company.phone} error={fe.phone} />
+          <PhoneField name="phone" label="Phone" defaultValue={company.phone} error={fe.phone} />
         </div>
         <FormMessage error={state.error} ok={state.ok} />
         <Button type="submit" variant="outline" disabled={pending}>

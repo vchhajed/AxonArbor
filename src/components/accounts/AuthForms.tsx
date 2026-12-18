@@ -13,7 +13,7 @@ import {
 } from "@/app/account-actions";
 import { Button } from "@/components/ui/Button";
 import { CITIES, EMPLOYEE_BANDS, INDUSTRIES } from "@/lib/phase2/options";
-import { CheckboxField, ChoiceField, FormMessage, KeepValues, submitWithoutReset, Honeypot, SelectField, TextField } from "./fields";
+import { CheckboxField, ChoiceField, FormMessage, KeepValues, submitWithoutReset, Honeypot, SelectField, PhoneField, TextField } from "./fields";
 
 const initial: FormState = { error: null };
 
@@ -173,7 +173,7 @@ export function CompanySignUpForm() {
             error={fe.email}
             hint="Your company address. Personal addresses (Gmail, Yahoo, Outlook…) can’t be used."
           />
-          <TextField name="phone" label="Phone" type="tel" autoComplete="tel" error={fe.phone} />
+          <PhoneField name="phone" label="Phone" error={fe.phone} />
           <TextField
             name="password"
             label="Password"
