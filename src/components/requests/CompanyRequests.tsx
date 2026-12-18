@@ -3,7 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import type { FormState } from "@/app/account-actions";
 import { cancelRequest, postRequest, toggleInterest } from "@/app/request-actions";
-import { ChoiceField, ComboField, FormMessage, KeepValues, MultiChoiceField, SelectField, submitWithoutReset, TextField } from "@/components/accounts/fields";
+import { CheckboxField, ChoiceField, ComboField, FormMessage, KeepValues, MultiChoiceField, PhoneField, SelectField, submitWithoutReset, TextField } from "@/components/accounts/fields";
 import { Button } from "@/components/ui/Button";
 import { CITIES, DELIVERY_MODES, EXPERTISE, LANGUAGES, PARTICIPANT_BANDS, SENIORITY } from "@/lib/phase2/options";
 import type { AnonymousConsultant, CompanyRequest, RequestStatus } from "@/lib/requests/data";
@@ -39,10 +39,21 @@ export function RequestForm({ admin }: { admin?: AdminRequest }) {
               <>
                 <TextField name="new_company_name" label="Company name" required maxLength={160} error={fe.new_company_name} />
                 <TextField name="new_contact_name" label="Contact name" required maxLength={120} error={fe.new_contact_name} />
-                <TextField name="new_contact_email" label="Contact email" type="email" required error={fe.new_contact_email} hint="Becomes their account. They aren’t emailed." />
-                <TextField name="new_contact_phone" label="Contact phone (optional)" maxLength={30} error={fe.new_contact_phone} hint="With the country code, e.g. +91 98765 43210" />
+                <TextField name="new_contact_email" label="Contact email" type="email" required error={fe.new_contact_email} hint="Becomes their account login." />
+                <PhoneField name="new_contact_phone" label="Contact phone (optional)" error={fe.new_contact_phone} />
               </>
             )}
+            <div className="sm:col-span-2">
+              <CheckboxField
+                name="email_company"
+                defaultChecked
+                label={
+                  company === "new"
+                    ? "Email the company: a welcome with a link to set their password, and a confirmation of this request."
+                    : "Email the company a confirmation of this request."
+                }
+              />
+            </div>
           </fieldset>
         )}
         <fieldset className="grid gap-x-8 gap-y-7 sm:grid-cols-2">

@@ -1,11 +1,13 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { after } from "next/server";
 import { getAdminSession } from "@/lib/admin/auth";
 import type { FormState } from "@/app/account-actions";
 import { ACCOUNT_TABLES, type CompanyProfile } from "@/lib/accounts/data";
 import { hashPassword, temporaryPassword } from "@/lib/accounts/password";
-import { requestNote, requestRecommended } from "@/lib/email/messages";
+import { createPasswordToken } from "@/lib/accounts/session";
+import { invitedWelcome, requestNote, requestPosted, requestRecommended } from "@/lib/email/messages";
 import { sendEmail, siteOrigin } from "@/lib/email/send";
 import { REQUEST_TAGS_TABLE, REQUESTS_TABLE, suggest, type CompanyRequest, type RequestStatus } from "@/lib/requests/data";
 import { DEFAULT_ACCOUNT_MANAGER, EMAIL_RE, emailDomain } from "@/lib/phase2/options";
@@ -140,6 +142,8 @@ export async function addRequestByAdmin(_prev: FormState, form: FormData): Promi
     if (!newCompany.company_name) e.new_company_name = "Please enter the company name.";
     if (!newCompany.contact_name) e.new_contact_name = "Please enter the contact’s name.";
     if (!EMAIL_RE.test(newCompany.email)) e.new_contact_email = "Please enter a valid email address.";
+    // The phone box always posts the country code, so only a number typed after it counts.
+    if (!/\d\s+\d/.test(newCompany.phone)) newCompany.phone = "";
     const badPhone = newCompany.phone ? phoneError(newCompany.phone) : null;
     if (badPhone) e.new_contact_phone = badPhone;
   }
@@ -147,6 +151,8 @@ export async function addRequestByAdmin(_prev: FormState, form: FormData): Promi
 
   let accountId = companyId;
   let industry: string | null = null;
+  let contact = { name: newCompany.contact_name, email: newCompany.email };
+  let invite: string | null = null;
   if (companyId === "new") {
     const { data: account, error } = await db
       .from(ACCOUNT_TABLES.accounts)
@@ -168,10 +174,17 @@ export async function addRequestByAdmin(_prev: FormState, form: FormData): Promi
       return { error: "Couldn’t add the company.", values: formValues(form) };
     }
     accountId = account.id;
+    // Read back the stored password hash, so the set-password link matches it.
+    const { data: created } = await db.from(ACCOUNT_TABLES.accounts).select("password_hash").eq("id", account.id).single();
+    if (created) invite = createPasswordToken(account.id, created.password_hash);
   } else {
-    const { data: profile } = await db.from(ACCOUNT_TABLES.companies).select("industry").eq("account_id", companyId).maybeSingle();
-    if (!profile) return { error: "That company no longer exists. Please refresh.", values: formValues(form) };
+    const [{ data: profile }, { data: account }] = await Promise.all([
+      db.from(ACCOUNT_TABLES.companies).select("industry, contact_name").eq("account_id", companyId).maybeSingle(),
+      db.from(ACCOUNT_TABLES.accounts).select("email").eq("id", companyId).maybeSingle(),
+    ]);
+    if (!profile || !account) return { error: "That company no longer exists. Please refresh.", values: formValues(form) };
     industry = (profile as Pick<CompanyProfile, "industry">).industry;
+    contact = { name: (profile as Pick<CompanyProfile, "contact_name">).contact_name, email: account.email };
   }
 
   const matches = await suggest({ ...r, expertise: areas, industry });
@@ -179,7 +192,19 @@ export async function addRequestByAdmin(_prev: FormState, form: FormData): Promi
     .from(REQUESTS_TABLE)
     .insert({ ...r, expertise_list: areas, company_account_id: accountId, matches, status: matches.length ? "new" : "sourcing", admin_note: "Added by the Axon Arbor team." });
   if (error) return { error: "Couldn’t save the request. Please try again.", values: formValues(form) };
-  return { error: null, ok: matches.length ? `Request added with ${matches.length} suggestion${matches.length === 1 ? "" : "s"}.` : "Request added. Nobody matched yet: it’s under Needs sourcing." };
+
+  // Unless the team untick it, the company hears about it as if it had posted the request itself (plus a welcome if new).
+  const emailed = form.get("email_company") === "on";
+  if (emailed) {
+    const origin = await siteOrigin();
+    after(async () => {
+      if (invite) await sendEmail({ to: contact.email, ...invitedWelcome(contact.name, `${origin}/set-password?token=${invite}`) });
+      await sendEmail({ to: contact.email, ...requestPosted(contact.name, r.topic, matches.length, `${origin}/account`) });
+    });
+  }
+  refresh();
+  const found = matches.length ? `Request added with ${matches.length} suggestion${matches.length === 1 ? "" : "s"}.` : "Request added. Nobody matched yet: it’s under Needs sourcing.";
+  return { error: null, ok: `${found}${emailed ? ` ${contact.email} has been emailed.` : " Nobody was emailed."}` };
 }
 
 const formValues = (form: FormData) =>

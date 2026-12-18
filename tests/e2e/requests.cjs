@@ -197,8 +197,17 @@ async function liveConsultant(email, name, profile) {
   ok(offline?.role === "company" && offline?.status === "approved", "the new company is created, already approved");
   const { data: offReq } = await db.from("axon_arbor_requests").select("status, matches").eq("company_account_id", offline.id).single();
   ok(offReq && (offReq.status === "new" || offReq.status === "sourcing"), "the request is on the board with suggestions worked out");
-  await wait(1500);
-  ok(emails().length === before, "nobody is emailed for an offline request");
+  await wait(2000);
+  ok(sent("e2e.req.offline@example-test.in", "Welcome").length === 1 && sent("e2e.req.offline@example-test.in", "received your request").length === 1, "the new company gets a welcome (set-password link) and the request confirmation");
+  ok(emails().length === before + 2, "nobody else is emailed");
+  ok((await a.locator("button[aria-expanded]:has-text('Coaching for new GMs, offline (test)')").count()) === 1, "the new request shows on the board straight away");
+  // Empty form: every missing field is flagged
+  await a.click("button:has-text('Add request') >> nth=-1");
+  await a.waitForSelector("#f-company_id-error");
+  ok((await a.locator("#f-company_id").evaluate((el) => getComputedStyle(el).borderBottomColor)) === "rgb(198, 40, 40)", "a missing company is flagged in red");
+  // Phone: country code and digits only
+  await a.selectOption("#f-company_id", "new");
+  ok((await a.locator("select[aria-label*='ountry']").count()) >= 1, "new company phone has a country picker");
 
   // Team tags and "Done" (Richa, 18 Dec; needs the 20261218 migration)
   if (!(await db.from("axon_arbor_request_tags").select("name").limit(1)).error) {

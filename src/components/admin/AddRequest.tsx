@@ -16,7 +16,7 @@ export function AddRequest({ companies }: { companies: { id: string; name: strin
       {open && (
         <div className="mt-4 border border-grey-200 bg-paper p-6">
           <p className="mb-8 text-sm text-grey-600">
-            For a request that came by phone, email or a meeting. It’s added to the board with suggestions like any other. Nobody is emailed.
+            For a request that came by phone, email or a meeting. It’s added to the board with suggestions like any other. Untick the box at the top if the company shouldn’t be emailed.
           </p>
           <RequestForm admin={{ companies, save: addRequestByAdmin }} />
         </div>
