@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import readExcelFile from "read-excel-file/browser";
 import { useRef, useState } from "react";
 import { importConsultants, type ImportResult } from "@/app/admin/import-actions";
-import { csvCell } from "@/lib/csv";
 import { parseTemplate, type ImportRow } from "@/lib/phase2/import";
 import { AdminButton } from "./ui";
 
@@ -19,7 +18,6 @@ export function ConsultantImport() {
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [results, setResults] = useState<ImportResult[] | null>(null);
-  const [allEmailed, setAllEmailed] = useState(false);
 
   async function choose(file: File) {
     setError(null);
@@ -43,7 +41,6 @@ export function ConsultantImport() {
     if (!rows) return;
     setError(null);
     const all: ImportResult[] = results ?? [];
-    let emailed = true;
     let remaining: ImportRow[] | null = null;
     for (let i = 0; i < rows.length; i += BATCH) {
       setProgress(`Importing ${Math.min(i + BATCH, rows.length)} of ${rows.length}…`);
@@ -54,23 +51,11 @@ export function ConsultantImport() {
         break;
       }
       all.push(...result.results);
-      if (result.results.some((r) => r.created)) emailed = emailed && result.emailed;
     }
     setProgress(null);
     setRows(remaining);
     setResults([...all]);
-    setAllEmailed(emailed);
     router.refresh();
-  }
-
-  function downloadLinks() {
-    const lines = (results ?? []).filter((r) => r.created).map((r) => [r.name, r.email, r.link].map(csvCell).join(","));
-    const blob = new Blob([["name,email,set_password_link", ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "axon-arbor-consultant-invites.csv";
-    a.click();
-    URL.revokeObjectURL(a.href);
   }
 
   const created = results?.filter((r) => r.created).length ?? 0;
@@ -80,7 +65,7 @@ export function ConsultantImport() {
     <section aria-label="Import consultants" className="mt-6 border border-grey-200 bg-paper p-5">
       <div className="flex flex-wrap items-center gap-3">
         <p className="min-w-56 flex-1 text-sm text-grey-600">
-          Load consultants from the Excel template. Each gets an account and a draft profile; nothing goes live until it’s reviewed.
+          Load consultants from the Excel template. Each gets an account and a profile waiting for your review. When you approve one, they get an email that their page is live, with a link to set their password.
         </p>
         <AdminButton size="sm" onClick={() => fileRef.current?.click()} disabled={Boolean(progress)}>
           Import from Excel
@@ -117,13 +102,8 @@ export function ConsultantImport() {
           <div className="flex flex-wrap items-center gap-3">
             <p className="flex-1">
               <strong>{created}</strong> imported, <strong>{skipped.length}</strong> skipped.
-              {created > 0 && (allEmailed ? " Invites have been emailed." : " Invites were not emailed, so download the links and send them yourself.")}
+              {created > 0 && " They’re waiting for your review below; nobody has been emailed yet."}
             </p>
-            {created > 0 && (
-              <AdminButton size="sm" onClick={downloadLinks}>
-                Download invite links
-              </AdminButton>
-            )}
           </div>
           {skipped.length > 0 && (
             <ul className="mt-3 space-y-1 text-grey-700">

@@ -70,6 +70,21 @@ export function invitedWelcome(name: string, setPasswordUrl: string) {
   };
 }
 
+/** For a consultant the team added, sent when Axon Arbor makes their profile live (Richa, 18 Dec). */
+export function pageLive(name: string, pageUrl: string, setPasswordUrl: string) {
+  return {
+    subject: "Your Axon Arbor page is live",
+    text: lines(
+      `Hi ${firstName(name)},`,
+      "Thank you for being part of the Axon Arbor journey. Congratulations: your consultant page is now live.",
+      `You can see it here and share it with your own clients: ${pageUrl}`,
+      `Please set your password using this link, then sign in to check the details we have added for you: ${setPasswordUrl}`,
+      "If anything needs changing, you can edit your profile yourself. Our team will review the change before it goes live. This link is valid for 30 days.",
+      SIGN_OFF,
+    ),
+  };
+}
+
 export function passwordReset(setPasswordUrl: string) {
   return {
     subject: "Reset your Axon Arbor password",

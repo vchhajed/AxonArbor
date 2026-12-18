@@ -1,6 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- consultant photos uploaded at runtime */
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import {
@@ -11,6 +12,7 @@ import {
   setAccountManager,
   setConsultantRating,
   reviewCompany,
+  resendInvite,
   reviewProfile,
   setAccountSuspended,
 } from "@/app/admin/approval-actions";
@@ -63,7 +65,8 @@ type Pending =
   | { kind: "suspend"; row: AdminAccountRow; suspended: boolean }
   | { kind: "reset"; row: AdminAccountRow }
   | { kind: "delete"; row: AdminAccountRow }
-  | { kind: "manager"; row: AdminAccountRow };
+  | { kind: "manager"; row: AdminAccountRow }
+  | { kind: "invite"; row: AdminAccountRow };
 
 type Column = { key: string; get: (r: AdminAccountRow) => unknown };
 
@@ -312,6 +315,7 @@ export function ApprovalsBoard({ rows, role }: { rows: AdminAccountRow[]; role: 
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("review");
   const [query, setQuery] = useState("");
+  const [source, setSource] = useState<"all" | "team" | "self">("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [note, setNote] = useState("");
@@ -330,10 +334,11 @@ export function ApprovalsBoard({ rows, role }: { rows: AdminAccountRow[]; role: 
     const q = query.trim().toLowerCase();
     return rows.filter((r) => {
       if (!inTab(r, tab)) return false;
+      if (source !== "all" && r.added_by_team !== (source === "team")) return false;
       if (!q) return true;
       return [r.email, name(r), r.consultant?.city, r.company?.industry, r.company?.contact_name, ...(r.consultant?.expertise ?? [])].some((v) => v?.toLowerCase().includes(q));
     });
-  }, [rows, tab, query]);
+  }, [rows, tab, query, source]);
 
   function ask(p: Pending, initialNote = "") {
     setNote(initialNote);
@@ -356,7 +361,9 @@ export function ApprovalsBoard({ rows, role }: { rows: AdminAccountRow[]; role: 
               ? deleteAccount(p.row.id)
               : p.kind === "manager"
                 ? setAccountManager(p.row.id, note)
-                : resetAccountPassword(p.row.id);
+                : p.kind === "invite"
+                  ? resendInvite(p.row.id)
+                  : resetAccountPassword(p.row.id);
     const result = await run().catch(() => ({ ok: false as const, error: "Couldn’t reach the server. Please try again." }));
     setBusy(false);
     if (!result.ok) {
@@ -416,6 +423,21 @@ export function ApprovalsBoard({ rows, role }: { rows: AdminAccountRow[]; role: 
             </button>
           ))}
         </div>
+        {role === "consultant" && (
+          <label className="flex items-center gap-2 text-sm">
+            <span className="text-grey-600">Show</span>
+            <select
+              value={source}
+              onChange={(e) => setSource(e.target.value as typeof source)}
+              aria-label="Who added them"
+              className="border border-grey-200 bg-paper px-3 py-2 text-sm focus:border-ink focus:outline-none"
+            >
+              <option value="all">All consultants</option>
+              <option value="team">Added by Axon Arbor</option>
+              <option value="self">Signed up themselves</option>
+            </select>
+          </label>
+        )}
         <input
           type="search"
           value={query}
@@ -491,7 +513,7 @@ export function ApprovalsBoard({ rows, role }: { rows: AdminAccountRow[]; role: 
                       {ps === "pending" && (
                         <>
                           <AdminButton variant="primary" size="sm" onClick={() => ask({ kind: "profile", row: r, decision: "approve" })}>
-                            Approve profile
+                            {r.added_by_team && !r.last_login_at ? "Publish" : "Approve profile"}
                           </AdminButton>
                           <AdminButton size="sm" onClick={() => ask({ kind: "profile", row: r, decision: "changes" })}>
                             Ask for changes
@@ -513,10 +535,23 @@ export function ApprovalsBoard({ rows, role }: { rows: AdminAccountRow[]; role: 
                           Take profile down
                         </AdminButton>
                       )}
+                      {ps === "live" && !r.last_login_at && (
+                        <AdminButton size="sm" onClick={() => ask({ kind: "invite", row: r })}>
+                          Resend invite
+                        </AdminButton>
+                      )}
                       {r.role === "company" && (
                         <AdminButton size="sm" onClick={() => ask({ kind: "manager", row: r }, r.company?.account_manager ?? "")}>
                           {r.company?.account_manager ? "Change account manager" : "Assign account manager"}
                         </AdminButton>
+                      )}
+                      {r.role === "consultant" && (
+                        <Link
+                          href={`/admin/consultants/${r.id}`}
+                          className="inline-flex items-center justify-center gap-2 border border-grey-300 bg-paper px-3 py-2 font-label text-[0.65rem] font-semibold tracking-[0.12em] text-ink uppercase transition-colors hover:border-ink"
+                        >
+                          Edit details
+                        </Link>
                       )}
                       <span className="flex-1" />
                       <AdminButton variant="ghost" size="sm" onClick={() => ask({ kind: "reset", row: r })}>
@@ -684,7 +719,10 @@ function ActionGuide({ role }: { role: AdminAccountRow["role"] }) {
   const items: [string, string][] = [
     ["Pause account", "Temporary: they can’t sign in until you restore access, e.g. a consultant travelling for two months. Nothing is lost."],
     ...(role === "consultant"
-      ? ([["Take profile down", "Hides the profile from companies while something is fixed. They can still sign in, edit and resubmit."]] as [string, string][])
+      ? ([
+          ["Publish", "For consultants Axon Arbor added: the page goes live and they get an email with a link to set their password."],
+          ["Take profile down", "Hides the profile from companies while something is fixed. They can still sign in, edit and resubmit."],
+        ] as [string, string][])
       : []),
     ["Delete account", "Permanent: erases the account, profile and files. Only when someone asks for their data to be deleted."],
   ];
@@ -714,7 +752,13 @@ function describe(p: Pending): { title: string; body: string; confirm: string; n
         : { title: `Reject ${who}?`, body: "They won’t be able to log in, and are told the registration wasn’t approved if they try.", confirm: "Reject", note: "Internal note (optional)" };
     case "profile":
       return {
-        approve: { title: `Approve ${who}’s profile?`, body: "The profile goes live and can be matched to company requests.", confirm: "Approve" },
+        approve: {
+          title: p.row.added_by_team && !p.row.last_login_at ? `Publish ${who}’s profile?` : `Approve ${who}’s profile?`,
+          body: p.row.last_login_at
+            ? "The profile goes live and can be matched to company requests."
+            : "The profile goes live and can be matched to company requests. They haven’t signed in yet, so they’ll get an email that their page is live, with a link to set their password.",
+          confirm: p.row.added_by_team && !p.row.last_login_at ? "Publish" : "Approve",
+        },
         changes: { title: `Ask ${who} for changes`, body: "The consultant sees your note on their account page.", confirm: "Send request", note: "What needs changing?" },
         remove: p.row.consultant?.profile_status === "removal_requested"
           ? { title: `Remove ${who}’s profile?`, body: "Companies will no longer see it. The consultant keeps their account.", confirm: "Remove profile", note: "Internal note (optional)" }
@@ -738,6 +782,8 @@ function describe(p: Pending): { title: string; body: string; confirm: string; n
         body: "This erases the account, profile and any photos. It can’t be undone. Use this when someone asks for their data to be deleted.",
         confirm: "Delete permanently",
       };
+    case "invite":
+      return { title: `Email ${who} again?`, body: "They get the “Your Axon Arbor page is live” email again, with a new link to set their password.", confirm: "Send email" };
     case "reset":
       return { title: `Reset ${who}’s password?`, body: "Their current password stops working. You’ll get a temporary one to send them.", confirm: "Reset password" };
   }

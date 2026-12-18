@@ -9,6 +9,9 @@ export const OTHER = "Other";
 const sorted = (list: string[]) => [...list].sort((a, b) => a.localeCompare(b, "en"));
 
 /** Alphabetical, with "Other" for anything not listed. */
+/** Richa, 4 Dec: "expertise one, two and three". */
+export const MAX_EXPERTISE = 3;
+
 export const EXPERTISE: readonly string[] = sorted([
   "Behavioural Training",
   "Business Communication",

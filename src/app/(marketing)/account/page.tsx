@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { signOutAccount } from "@/app/account-actions";
 import { AttachmentsSection, ChangePasswordForm, CompanyProfileForm, ConsultantProfileForm, RemovalButton } from "@/components/accounts/AccountForms";
@@ -6,6 +7,8 @@ import { Container } from "@/components/layout/Container";
 import { Button } from "@/components/ui/Button";
 import { RequestForm, RequestList } from "@/components/requests/CompanyRequests";
 import { getCompanyProfile, getConsultantProfile, requireAccount, type Account, type ProfileStatus } from "@/lib/accounts/data";
+import { consultantSlug } from "@/lib/consultants/pages";
+import { consultantPath } from "@/lib/consultants/slug";
 import { getCompanyRequests } from "@/lib/requests/data";
 
 export const metadata: Metadata = {
@@ -80,6 +83,7 @@ async function AccountPage() {
     const profile = await getConsultantProfile(account.id);
     if (!profile) return <Missing />;
     const status = PROFILE_STATUS[profile.profile_status];
+    const pagePath = profile.profile_status === "live" && profile.consent ? consultantPath(await consultantSlug(account.id, profile.full_name)) : null;
     return (
       <Container className="py-16 sm:py-20">
         <Header account={account} name={profile.full_name.split(" ")[0] || "there"} />
@@ -88,6 +92,13 @@ async function AccountPage() {
           note={profile.profile_status === "changes_requested" ? profile.review_note : null}
           tone={profile.profile_status === "live" ? "ink" : "amber"}
         />
+        {pagePath && (
+          <p className="mt-4">
+            <Link href={pagePath} className="underline underline-offset-4">
+              View your public page
+            </Link>
+          </p>
+        )}
         <Section title="Your profile">
           <ConsultantProfileForm profile={profile} />
         </Section>

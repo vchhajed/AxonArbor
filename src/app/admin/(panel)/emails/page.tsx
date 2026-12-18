@@ -16,6 +16,11 @@ const EMAILS: { who: string; when: string; email: { subject: string; text: strin
   { who: "Company", when: "Is approved", email: m.companyWelcome("Meera Shah", "Request Hotels", url("/sign-in"), "Richa Singh") },
   { who: "Consultant", when: "Signs up", email: m.consultantWelcome("Kavita Rao", url("/account")) },
   { who: "Consultant or company", when: "Is added by the team", email: m.invitedWelcome("Kavita Rao", url("/set-password?token=sample")) },
+  {
+    who: "Consultant added by the team",
+    when: "Their profile is made live",
+    email: m.pageLive("Kavita Rao", url("/consultants/kavita-rao"), url("/set-password?token=sample")),
+  },
   { who: "Anyone", when: "Forgets their password", email: m.passwordReset(url("/set-password?token=sample")) },
   { who: "Visitor", when: "Sends the contact form", email: m.enquiryReceived("Meera Shah") },
   { who: "Company", when: "Posts a request with matches", email: m.requestPosted("Meera Shah", topic, 3, url("/account")) },
