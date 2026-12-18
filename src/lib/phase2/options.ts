@@ -109,23 +109,22 @@ export const LANGUAGES: readonly string[] = [
 
 export const DELIVERY_MODES = ["In person", "Online", "Both"] as const;
 
-/** Richa's list (4 Dec), confirmed on 10 Dec: no "Below ₹10,000", and "Prefer not to say" last. */
+/** Richa, 18 Dec: the first band is ₹15,000–25,000, and no "Prefer not to say". */
 export const DAY_RATE_BANDS: readonly string[] = [
-  "₹10,000–15,000 / day",
   "₹15,000–25,000 / day",
   "₹25,000–50,000 / day",
   "₹50,000–75,000 / day",
   "₹75,000–1,00,000 / day",
   "Above ₹1,00,000 / day",
-  "Prefer not to say",
 ];
 
 /** Bands used before; still understood on saved profiles and accepted from older Excel templates. */
 export const LEGACY_DAY_RATE_BANDS: readonly string[] = [
   "Below ₹25,000 / day",
-  "₹25,000–50,000 / day",
   "₹50,000–1,00,000 / day",
   "Below ₹10,000 / day",
+  "₹10,000–15,000 / day",
+  "Prefer not to say",
 ];
 
 /** Splits a stored ", "-joined list (industries, languages) back into items. */

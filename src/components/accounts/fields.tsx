@@ -47,8 +47,8 @@ function Wrap({ name, label, required, error, hint, className, children }: Base 
       )}
       {children}
       {error && (
-        <p id={`f-${name}-error`} className="mt-2 flex items-start gap-2 text-sm text-ink">
-          <span aria-hidden="true" className="mt-1.5 size-1.5 shrink-0 bg-amber" />
+        <p id={`f-${name}-error`} className="mt-2 flex items-start gap-2 text-sm text-error">
+          <span aria-hidden="true" className="mt-1.5 size-1.5 shrink-0 bg-error" />
           {error}
         </p>
       )}
@@ -85,7 +85,7 @@ export function TextField({
     maxLength,
     "aria-invalid": base.error ? true : undefined,
     "aria-describedby": describedBy(base.name, base.error, base.hint),
-    className: `${control} ${base.error ? "border-b-2 border-ink" : "border-grey-300"}`,
+    className: `${control} ${base.error ? "border-b-2 border-error" : "border-grey-300"}`,
   };
   return (
     <Wrap {...base}>
@@ -110,7 +110,7 @@ export function PhoneField({ defaultValue, ...base }: Base & { defaultValue?: st
   const [digits, setDigits] = useState(initial.digits);
   const { min, max } = phoneLength(country);
   // Side by side, so neither part takes the full width.
-  const style = `${control.replace("w-full", "")} ${base.error ? "border-b-2 border-ink" : "border-grey-300"}`;
+  const style = `${control.replace("w-full", "")} ${base.error ? "border-b-2 border-error" : "border-grey-300"}`;
   const hint =
     country === OTHER_COUNTRY
       ? "Type the country code, then the number."
@@ -193,7 +193,7 @@ export function SelectField({
         defaultValue={value}
         aria-invalid={base.error ? true : undefined}
         aria-describedby={describedBy(base.name, base.error, base.hint)}
-        className={`${control} ${base.error ? "border-b-2 border-ink" : "border-grey-300"}`}
+        className={`${control} ${base.error ? "border-b-2 border-error" : "border-grey-300"}`}
       >
         <option value="">{placeholder}</option>
         {options.map((o) => (
@@ -299,7 +299,7 @@ export function ComboField({
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(name, error, hint)}
           onClick={() => (open ? close() : setOpen(true))}
-          className={`${control} flex items-center justify-between gap-3 text-left ${error ? "border-b-2 border-ink" : "border-grey-300"}`}
+          className={`${control} flex items-center justify-between gap-3 text-left ${error ? "border-b-2 border-error" : "border-grey-300"}`}
         >
           <span className={values.length ? "" : "text-grey-500"}>{summary}</span>
           <svg aria-hidden="true" viewBox="0 0 12 12" className={`size-3 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}>
@@ -420,7 +420,7 @@ export function MultiChoiceField({
   const extras = stored.filter((v) => !options.some((o) => o.toLowerCase() === v.toLowerCase())).join(", ");
   const typed = values ? (values[`${name}_other`] ?? "") : extras;
   return (
-    <fieldset className={className} aria-describedby={describedBy(name, error, hint)}>
+    <fieldset className={`${className ?? ""} ${error ? "border-l-2 border-error pl-4" : ""}`} aria-describedby={describedBy(name, error, hint)}>
       <legend className="eyebrow text-grey-700">
         {label}
         {required && <span aria-hidden="true"> *</span>}
@@ -453,8 +453,8 @@ export function MultiChoiceField({
         className={`${control} border-grey-300`}
       />
       {error && (
-        <p id={`f-${name}-error`} className="mt-2 flex items-start gap-2 text-sm text-ink">
-          <span aria-hidden="true" className="mt-1.5 size-1.5 shrink-0 bg-amber" />
+        <p id={`f-${name}-error`} className="mt-2 flex items-start gap-2 text-sm text-error">
+          <span aria-hidden="true" className="mt-1.5 size-1.5 shrink-0 bg-error" />
           {error}
         </p>
       )}
@@ -485,13 +485,13 @@ export function CheckboxField({
           defaultChecked={checked}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(name, error)}
-          className="mt-1 size-4 shrink-0 accent-black"
+          className={`mt-1 size-4 shrink-0 accent-black ${error ? "outline-2 outline-offset-2 outline-error" : ""}`}
         />
         <span>{label}</span>
       </label>
       {error && (
-        <p id={`f-${name}-error`} className="mt-2 flex items-start gap-2 text-sm text-ink">
-          <span aria-hidden="true" className="mt-1.5 size-1.5 shrink-0 bg-amber" />
+        <p id={`f-${name}-error`} className="mt-2 flex items-start gap-2 text-sm text-error">
+          <span aria-hidden="true" className="mt-1.5 size-1.5 shrink-0 bg-error" />
           {error}
         </p>
       )}
@@ -504,7 +504,7 @@ export function FormMessage({ error, ok }: { error?: string | null; ok?: string 
   return (
     <p
       role={error ? "alert" : "status"}
-      className={`flex items-start gap-2 border-l-4 px-4 py-3 text-sm ${error ? "border-amber bg-grey-50" : "border-ink bg-grey-50"}`}
+      className={`flex items-start gap-2 border-l-4 px-4 py-3 text-sm ${error ? "border-error bg-grey-50" : "border-ink bg-grey-50"}`}
     >
       {error ?? ok}
     </p>

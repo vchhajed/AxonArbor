@@ -55,7 +55,7 @@ const group = (name) => `fieldset:has(legend:has-text('${name}'))`;
   await c.check(`${group("Languages")} label:has(span:text-is('Marathi')) input`);
   await c.fill("#f-languages_other", "French");
   const bands = await c.locator("#f-day_rate_band option").allInnerTexts();
-  ok(bands.includes("₹10,000–15,000 / day") && bands.includes("₹75,000–1,00,000 / day") && bands.includes("Prefer not to say") && !bands.includes("Below ₹10,000 / day"), "day-rate bands as Richa listed: from ₹10,000, with “Prefer not to say”");
+  ok(bands.includes("₹15,000–25,000 / day") && bands.includes("₹75,000–1,00,000 / day") && !bands.includes("₹10,000–15,000 / day") && !bands.includes("Prefer not to say"), "day-rate bands as Richa said on 18 Dec: from ₹15,000, no “Prefer not to say”");
   ok((await c.locator("text=Companies connect with a face").count()) === 1, "photo guidance shown");
   await c.selectOption("#f-day_rate_band", "₹15,000–25,000 / day");
   await c.click("button[value=save]");

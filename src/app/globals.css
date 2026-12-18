@@ -14,6 +14,8 @@
   --color-ink: #000000;
   --color-paper: #ffffff;
   --color-amber: #ffc107;
+  /* Fields that need fixing (Richa, 18 Dec: "it should come in red"). 5.6:1 on white. */
+  --color-error: #c62828;
 
   /* Neutral greys, mixed from black. 500 and darker pass AA for text on white. */
   --color-grey-50: #f7f7f7;

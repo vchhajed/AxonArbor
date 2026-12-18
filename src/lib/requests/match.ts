@@ -71,9 +71,9 @@ function bandRank(band: string | null): number | null {
   if (!band || band === "Prefer not to say") return null;
   const i = DAY_RATE_BANDS.indexOf(band);
   if (i >= 0) return i;
-  // Legacy: below 25k ≈ 15–25k, 25–50k, 50k–1L ≈ 50–75k, below 10k ≈ 10–15k
+  // Legacy: below 25k, below 10k and 10–15k sit at the bottom band (15–25k); 50k–1L ≈ 50–75k.
   const legacy = LEGACY_DAY_RATE_BANDS.indexOf(band);
-  return legacy >= 0 ? [1, 2, 3, 0][legacy] : null;
+  return legacy >= 0 ? [0, 2, 0, 0][legacy] ?? null : null;
 }
 
 /** Whether a consultant may be suggested at all: rated high enough, and not online-only for an in-person session. */
