@@ -105,6 +105,10 @@ export function scoreConsultant(c: MatchableConsultant, need: RequestNeed): Matc
   const profile = new Set(words([c.expertise.join(" "), c.bio, c.certifications].join(" ")));
   const shared = [...brief].filter((w) => profile.has(w));
   score += Math.min(shared.length * 4, 16);
+  // How alike the whole request and the whole profile read (Vaibhav, 18 Dec: plain similarity, no AI): up to 10.
+  const asked = new Set([...brief, ...need.expertise.flatMap(words)].filter((w) => !STOP.has(w)));
+  const offered = new Set([...profile, ...words(c.industries ?? "")].filter((w) => !STOP.has(w)));
+  score += Math.min(10, Math.round(jaccard(asked, offered) * 40));
   // Relevance comes first: without the expertise, only a strong overlap with the brief counts.
   const expert = score >= 45;
   if (!expert && shared.length < 2) return null;
@@ -152,6 +156,14 @@ export function scoreConsultant(c: MatchableConsultant, need: RequestNeed): Matc
   if (score < MIN_SCORE) return null;
   const reason = why.length ? why.join(", ").replace(/^./, (ch) => ch.toUpperCase()) + "." : "A close fit for the brief.";
   return { consultant_id: c.account_id, score, reason, ...(rating !== undefined && { rating }) };
+}
+
+/** Jaccard similarity of two sets of words: the words they share ÷ all the words in either, from 0 to 1. */
+export function jaccard(a: Set<string>, b: Set<string>): number {
+  if (!a.size || !b.size) return 0;
+  let shared = 0;
+  for (const w of a) if (b.has(w)) shared++;
+  return shared / (a.size + b.size - shared);
 }
 
 /** The best three: highest rating first, then the closer fit; ties go to the more experienced consultant. */

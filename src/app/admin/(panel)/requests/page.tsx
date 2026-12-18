@@ -4,6 +4,7 @@ import { RequestsBoard } from "@/components/admin/RequestsBoard";
 import { getAccountsByRole } from "@/lib/accounts/admin";
 import { requireAdmin } from "@/lib/admin/auth";
 import { getAdminRequests } from "@/lib/requests/admin";
+import { aiMatchingOn } from "@/lib/requests/ai-match";
 
 export const metadata: Metadata = { title: "Requests" };
 
@@ -19,6 +20,11 @@ export default async function RequestsPage() {
       <h1 className="font-serif text-4xl tracking-tight">Requests</h1>
       <p className="mt-2 text-grey-600">
         What companies have asked for, with the platform’s suggested top 3. Call the company, recommend one consultant, and arrange the introduction.
+      </p>
+      <p className="mt-2 text-sm text-grey-500">
+        {aiMatchingOn()
+          ? "Suggestions: chosen by AI (Gemini), with the matching rules as the backup."
+          : "Suggestions: the matching rules (expertise, how alike the request and profile read, rating, city, budget). AI is off."}
       </p>
       {data === null ? (
         <p className="mt-8 border-l-4 border-amber bg-paper px-5 py-4 text-grey-700">
