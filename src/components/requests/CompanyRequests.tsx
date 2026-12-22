@@ -3,21 +3,59 @@
 import { useActionState, useState, useTransition } from "react";
 import type { FormState } from "@/app/account-actions";
 import { cancelRequest, postRequest, toggleInterest } from "@/app/request-actions";
-import { ChoiceField, ComboField, FormMessage, KeepValues, MultiChoiceField, SelectField, submitWithoutReset, TextField } from "@/components/accounts/fields";
+import { CheckboxField, ChoiceField, ComboField, FormMessage, KeepValues, MultiChoiceField, PhoneField, SelectField, submitWithoutReset, TextField } from "@/components/accounts/fields";
 import { Button } from "@/components/ui/Button";
 import { CITIES, DELIVERY_MODES, EXPERTISE, LANGUAGES, PARTICIPANT_BANDS, SENIORITY } from "@/lib/phase2/options";
 import type { AnonymousConsultant, CompanyRequest, RequestStatus } from "@/lib/requests/data";
+import { FINISHED_STATUSES } from "@/lib/requests/status";
 import { neededExpertise } from "@/lib/requests/match";
 
 const initial: FormState = { error: null };
 
-export function RequestForm() {
-  const [state, action, pending] = useActionState(postRequest, initial);
+/** For the team adding a request by hand: which company it's for, and the action that saves it. */
+type AdminRequest = { companies: { id: string; name: string }[]; save: (prev: FormState, form: FormData) => Promise<FormState> };
+
+export function RequestForm({ admin }: { admin?: AdminRequest }) {
+  const [state, action, pending] = useActionState(admin?.save ?? postRequest, initial);
+  const [company, setCompany] = useState(state.values?.company_id ?? "");
   const fe = state.fieldErrors ?? {};
   return (
     // A posted request resets the form (KeepValues gets no values back), so the next one starts clean.
     <KeepValues values={state.values}>
       <form key={state.ok ?? "form"} action={action} onSubmit={submitWithoutReset(action)} noValidate className="space-y-10">
+        {admin && (
+          <fieldset className="grid gap-x-8 gap-y-7 sm:grid-cols-2">
+            <legend className="mb-6 font-serif text-2xl">Which company?</legend>
+            <SelectField
+              name="company_id"
+              label="Company"
+              required
+              placeholder="Choose…"
+              options={[{ value: "new", label: "+ Add a new company" }, ...admin.companies.map((c) => ({ value: c.id, label: c.name }))]}
+              error={fe.company_id}
+              onValueChange={setCompany}
+            />
+            {company === "new" && (
+              <>
+                <TextField name="new_company_name" label="Company name" required maxLength={160} error={fe.new_company_name} />
+                <TextField name="new_contact_name" label="Contact name" required maxLength={120} error={fe.new_contact_name} />
+                <TextField name="new_contact_email" label="Contact email" type="email" required error={fe.new_contact_email} hint="Becomes their account login." />
+                <PhoneField name="new_contact_phone" label="Contact phone (optional)" error={fe.new_contact_phone} />
+              </>
+            )}
+            <div className="sm:col-span-2">
+              <CheckboxField
+                name="email_company"
+                defaultChecked
+                label={
+                  company === "new"
+                    ? "Email the company: a welcome with a link to set their password, and a confirmation of this request."
+                    : "Email the company a confirmation of this request."
+                }
+              />
+            </div>
+          </fieldset>
+        )}
         <fieldset className="grid gap-x-8 gap-y-7 sm:grid-cols-2">
           <legend className="mb-6 font-serif text-2xl">What do you need?</legend>
           <ComboField
@@ -35,7 +73,7 @@ export function RequestForm() {
             required
             maxLength={160}
             error={fe.topic}
-            hint="A short name for the session, e.g. Two-day leadership workshop for new managers"
+            hint="e.g. Leadership workshop for new managers"
           />
           <TextField
             name="details"
@@ -59,7 +97,7 @@ export function RequestForm() {
         </fieldset>
         <FormMessage error={state.error} ok={state.ok} />
         <Button type="submit" arrow disabled={pending}>
-          {pending ? "Finding consultants…" : "Find consultants"}
+          {pending ? "Finding consultants…" : admin ? "Add request" : "Find consultants"}
         </Button>
       </form>
     </KeepValues>
@@ -73,6 +111,7 @@ const STATUS: Record<RequestStatus, { label: string; text: string }> = {
   on_hold: { label: "On hold", text: "This request is on hold. Your account manager will pick it up with you when you’re ready." },
   recommended: { label: "Recommendation ready", text: "Axon Arbor has recommended a consultant. Your account manager will set up an introduction." },
   meeting: { label: "Introduction arranged", text: "A three-way meeting with the consultant is being arranged through Axon Arbor." },
+  done: { label: "Confirmed", text: "All set: your programme with the consultant is confirmed. Your account manager is here if you need anything." },
   closed: { label: "Closed", text: "This request is closed." },
   cancelled: { label: "Cancelled", text: "You cancelled this request." },
 };
@@ -92,7 +131,7 @@ function ConsultantCard({ request, c }: { request: CompanyRequest; c: AnonymousC
   const [error, setError] = useState<string | null>(null);
   const interested = request.interested_consultant_ids.includes(c.id);
   const recommended = request.recommended_consultant_id === c.id;
-  const open = !["closed", "cancelled"].includes(request.status);
+  const open = !FINISHED_STATUSES.includes(request.status);
   return (
     <li className={`border bg-paper p-6 ${recommended ? "border-amber border-l-4" : "border-grey-200"}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -178,7 +217,7 @@ export function RequestList({ items }: { items: { request: CompanyRequest; sugge
                 ))}
               </ul>
             )}
-            {!["closed", "cancelled"].includes(request.status) && (
+            {!FINISHED_STATUSES.includes(request.status) && (
               <div className="mt-5">
                 <CancelButton id={request.id} />
               </div>

@@ -63,15 +63,14 @@ async function accountSignOut(p) {
   await u.click("button[type=submit]");
   await u.waitForURL("**/account");
 
-  // signed in: My account instead of Sign in on every public page; no Sign out in the header; the waitlist button stays
+  // signed in: My account instead of Sign in on every public page; no Sign out in the header
   for (const page of ["/", "/about", "/account"]) {
     await u.goto(base + page);
     await headerLink(u, "My account").waitFor({ timeout: 15000 }).catch(() => {});
     ok(
       (await headerLink(u, "My account").count()) === 1 &&
         (await headerLink(u, "Sign in").count()) === 0 &&
-        (await headerButton(u, "Sign out").count()) === 0 &&
-        (await headerLink(u, "Join the waitlist").count()) === 1,
+        (await headerButton(u, "Sign out").count()) === 0,
       `signed in, the header shows My account (no Sign out) on ${page}`,
     );
   }

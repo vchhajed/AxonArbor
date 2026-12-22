@@ -25,7 +25,7 @@ import { CheckboxField, ChoiceField, ComboField, FormMessage, KeepValues, MultiC
 
 const initial: FormState = { error: null };
 
-function PhotoField({ initialUrl, name }: { initialUrl: string | null; name: string }) {
+function PhotoField({ initialUrl, name, readOnly = false }: { initialUrl: string | null; name: string; readOnly?: boolean }) {
   const [url, setUrl] = useState(initialUrl ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,15 +61,17 @@ function PhotoField({ initialUrl, name }: { initialUrl: string | null; name: str
             <span className="text-xs text-grey-600">No photo</span>
           )}
         </div>
-        <div className="space-y-2">
-          <Button type="button" variant="outline" disabled={busy} onClick={() => fileRef.current?.click()}>
-            {busy ? "Uploading…" : url ? "Change photo" : "Upload photo"}
-          </Button>
-          <p className="text-sm text-grey-500">JPG, PNG or WebP, up to 5 MB. Shown in black and white.</p>
-          <p className="max-w-md text-sm text-grey-600">
-            Companies connect with a face. Use a recent, well-lit head-and-shoulders photo with your face in the centre, on a plain background. Until you add one, your initials are shown.
-          </p>
-        </div>
+        {!readOnly && (
+          <div className="space-y-2">
+            <Button type="button" variant="outline" disabled={busy} onClick={() => fileRef.current?.click()}>
+              {busy ? "Uploading…" : url ? "Change photo" : "Upload photo"}
+            </Button>
+            <p className="text-sm text-grey-500">JPG, PNG or WebP, up to 5 MB. Shown in black and white.</p>
+            <p className="max-w-md text-sm text-grey-600">
+              Companies connect with a face. Use a recent, well-lit head-and-shoulders photo with your face in the centre, on a plain background. Until you add one, your initials are shown.
+            </p>
+          </div>
+        )}
       </div>
       <input type="hidden" name="photo_url" value={url} />
       <input
@@ -86,8 +88,15 @@ function PhotoField({ initialUrl, name }: { initialUrl: string | null; name: str
   );
 }
 
-export function ConsultantProfileForm({ profile }: { profile: ConsultantProfile }) {
-  const [state, action, pending] = useActionState(saveConsultantProfile, initial);
+/** The consultant's own profile form; with `admin`, the team edits it (email included) and saves without review. */
+export function ConsultantProfileForm({
+  profile,
+  admin,
+}: {
+  profile: ConsultantProfile;
+  admin?: { email: string; save: (prev: FormState, form: FormData) => Promise<FormState> };
+}) {
+  const [state, action, pending] = useActionState(admin?.save ?? saveConsultantProfile, initial);
   const fe = state.fieldErrors ?? {};
   return (
     <KeepValues values={state.values}>
@@ -95,6 +104,7 @@ export function ConsultantProfileForm({ profile }: { profile: ConsultantProfile 
         <fieldset className="grid gap-x-8 gap-y-7 sm:grid-cols-2">
           <legend className="mb-6 font-serif text-2xl">About you</legend>
           <TextField name="full_name" label="Full name" required defaultValue={profile.full_name} error={fe.full_name} />
+          {admin && <TextField name="account_email" label="Email" type="email" required defaultValue={admin.email} error={fe.account_email} />}
           <PhoneField name="phone" label="Mobile number" required defaultValue={profile.phone} error={fe.phone} />
           <ChoiceField
             name="city"
@@ -114,7 +124,7 @@ export function ConsultantProfileForm({ profile }: { profile: ConsultantProfile 
             error={fe.years_experience}
           />
           <div className="sm:col-span-2">
-            <PhotoField initialUrl={profile.photo_url} name={profile.full_name} />
+            <PhotoField initialUrl={profile.photo_url} name={profile.full_name} readOnly={Boolean(admin)} />
           </div>
         </fieldset>
 
@@ -201,14 +211,20 @@ export function ConsultantProfileForm({ profile }: { profile: ConsultantProfile 
         />
 
         <FormMessage error={state.error} ok={state.ok} />
-        <div className="flex flex-wrap items-center gap-4">
-          <Button type="submit" name="intent" value="submit" arrow disabled={pending}>
-            {pending ? "Saving…" : "Save and submit for approval"}
+        {admin ? (
+          <Button type="submit" arrow disabled={pending}>
+            {pending ? "Saving…" : "Save changes"}
           </Button>
-          <Button type="submit" name="intent" value="save" variant="outline" disabled={pending}>
-            Save draft
-          </Button>
-        </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-4">
+            <Button type="submit" name="intent" value="submit" arrow disabled={pending}>
+              {pending ? "Saving…" : "Save and submit for approval"}
+            </Button>
+            <Button type="submit" name="intent" value="save" variant="outline" disabled={pending}>
+              Save draft
+            </Button>
+          </div>
+        )}
       </form>
     </KeepValues>
   );

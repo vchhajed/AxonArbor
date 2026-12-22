@@ -75,6 +75,15 @@ function runSuite(name) {
   });
 }
 
+/**
+ * Consultants added by the team are also kept in the imported list (axon_arbor_trainer_roster); deleting a test
+ * account leaves that entry behind, so remove every test entry before and after the run. Real ones never use this domain.
+ */
+async function clearTestRoster() {
+  const { error } = await db.from("axon_arbor_trainer_roster").delete().like("email", "%@example-test.in");
+  if (error) console.warn("Couldn't clear test entries from the imported list:", error.message);
+}
+
 (async () => {
   if (!process.argv.includes("--no-build")) {
     console.log("Building…");
@@ -84,6 +93,7 @@ function runSuite(name) {
   await Promise.all([assertFree(PORT), assertFree(PORT_EMAILS_OFF)]);
   const servers = [start(PORT, { NODE_OPTIONS: `--require "${mock}"` }), start(PORT_EMAILS_OFF, { ACCOUNT_EMAILS: "off", GEMINI_API_KEY: "" })];
   const failed = [];
+  await clearTestRoster();
   try {
     await Promise.all([ready(PORT), ready(PORT_EMAILS_OFF)]);
     for (const name of suites) {
@@ -95,6 +105,7 @@ function runSuite(name) {
     await clearLocalLimits();
   } finally {
     servers.forEach(stop);
+    await clearTestRoster();
   }
   console.log(failed.length ? `\nFAILED: ${failed.join(", ")} (server logs in ${logs})` : `\nAll ${suites.length} suites passed`);
   process.exit(failed.length ? 1 : 0);

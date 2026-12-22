@@ -12,6 +12,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const cleanup = async () => {
   await db.from("axon_arbor_accounts").delete().like("email", "e2e.req.%@example-test.in");
   await db.from("axon_arbor_rate_limits").delete().like("key", "request:%");
+  await db.from("axon_arbor_request_tags").delete().like("name", "%(test)");
 };
 
 let rated = false; // the 20261211 migration (ratings) has run
@@ -177,6 +178,58 @@ async function liveConsultant(email, name, profile) {
   ok((await a.locator("text=AI · 91").count()) === 1, "admin sees which suggestions the AI chose, with its fit and note");
 
   ok((await co.locator("li[aria-label='Basket weaving offsite (test)'] button:has-text('Cancel request')").count()) === 1, "an open request can be cancelled");
+
+  // Admin adds an offline request for a new company (Richa, 18 Dec: use it like a CRM)
+  const before = emails().length;
+  await a.goto(base + "/admin/requests");
+  await a.click("button:has-text('Add request')");
+  await a.selectOption("#f-company_id", "new");
+  await a.fill("#f-new_company_name", "Offline Hotels (test)");
+  await a.fill("#f-new_contact_name", "Phone Caller");
+  await a.fill("#f-new_contact_email", "e2e.req.offline@example-test.in");
+  await pick(a, "expertise", "Executive Coaching");
+  await a.fill("#f-topic", "Coaching for new GMs, offline (test)");
+  await a.click("button:has-text('Add request') >> nth=-1");
+  await a.waitForSelector("[role=status]:has-text('Request added'), [role=alert]", { timeout: 30000 });
+  const added = await a.locator("section[aria-label='Add a request'] [role=status], section[aria-label='Add a request'] [role=alert]").first().innerText();
+  ok(added.includes("Request added"), "admin adds an offline request: " + added.slice(0, 80));
+  const { data: offline } = await db.from("axon_arbor_accounts").select("id, status, role").eq("email", "e2e.req.offline@example-test.in").single();
+  ok(offline?.role === "company" && offline?.status === "approved", "the new company is created, already approved");
+  const { data: offReq } = await db.from("axon_arbor_requests").select("status, matches").eq("company_account_id", offline.id).single();
+  ok(offReq && (offReq.status === "new" || offReq.status === "sourcing"), "the request is on the board with suggestions worked out");
+  await wait(2000);
+  ok(sent("e2e.req.offline@example-test.in", "Welcome").length === 1 && sent("e2e.req.offline@example-test.in", "received your request").length === 1, "the new company gets a welcome (set-password link) and the request confirmation");
+  ok(emails().length === before + 2, "nobody else is emailed");
+  ok((await a.locator("button[aria-expanded]:has-text('Coaching for new GMs, offline (test)')").count()) === 1, "the new request shows on the board straight away");
+  // Empty form: every missing field is flagged
+  await a.click("button:has-text('Add request') >> nth=-1");
+  await a.waitForSelector("#f-company_id-error");
+  ok((await a.locator("#f-company_id").evaluate((el) => getComputedStyle(el).borderBottomColor)) === "rgb(198, 40, 40)", "a missing company is flagged in red");
+  // Phone: country code and digits only
+  await a.selectOption("#f-company_id", "new");
+  ok((await a.locator("select[aria-label*='ountry']").count()) >= 1, "new company phone has a country picker");
+
+  // Team tags and "Done" (Richa, 18 Dec; needs the 20261218 migration)
+  if (!(await db.from("axon_arbor_request_tags").select("name").limit(1)).error) {
+    await a.goto(base + "/admin/requests");
+    await a.click("button[aria-expanded]:has-text('Coaching for new GMs, offline (test)')");
+    await a.fill("input[aria-label='New tag']", "Awaiting PO (test)");
+    await a.press("input[aria-label='New tag']", "Enter");
+    await a.selectOption("select[name=status]", "done");
+    await a.click("button:text-is('Save')");
+    await a.waitForSelector("text=Saved");
+    const { data: tagged } = await db.from("axon_arbor_requests").select("status, tags").eq("company_account_id", offline.id).single();
+    ok(tagged.status === "done" && tagged.tags.includes("Awaiting PO (test)"), "a request can be tagged and marked Done");
+    ok((await db.from("axon_arbor_request_tags").select("name").eq("name", "Awaiting PO (test)")).data?.length === 1, "a new tag joins the team's list");
+    await a.goto(base + "/admin/requests");
+    await a.click("[role=tab]:has-text('Done')");
+    ok((await a.locator("button[aria-expanded]:has-text('Coaching for new GMs, offline (test)') >> text=Awaiting PO (test)").count()) === 1, "Done requests are under Done & closed, with their tags");
+    await a.click("summary:has-text('Manage tags')");
+    await a.click("button[aria-label='Delete tag Awaiting PO (test) from every request']");
+    await a.waitForSelector("text=removed");
+    const { data: untagged } = await db.from("axon_arbor_requests").select("tags").eq("company_account_id", offline.id).single();
+    ok(!untagged.tags.includes("Awaiting PO (test)"), "deleting a tag removes it from every request");
+  } else console.log("SKIP tags: run supabase/migrations/20261218000000_axon_arbor_request_done_and_tags.sql first");
 
   await b.close();
   await cleanup();

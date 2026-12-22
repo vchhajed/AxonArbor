@@ -38,7 +38,8 @@ const SCHEMA = {
   required: ["matches"],
 };
 
-export const aiMatchingOn = () => Boolean(process.env.GEMINI_API_KEY);
+/** MATCHING=rules switches AI off (Vaibhav, 18 Dec: keep a matching method that needs no AI); otherwise it's on when there's a key. */
+export const aiMatchingOn = () => process.env.MATCHING !== "rules" && Boolean(process.env.GEMINI_API_KEY);
 
 /** What Gemini sees of a consultant: no name, contact details, LinkedIn or photo. */
 function profileForAi(c: ConsultantProfile) {
@@ -79,7 +80,7 @@ function requestForAi(need: RequestNeed) {
  */
 export async function aiMatches(consultants: ConsultantProfile[], need: RequestNeed, limit = 3): Promise<Match[] | null> {
   const key = process.env.GEMINI_API_KEY;
-  if (!key) return null;
+  if (!key || !aiMatchingOn()) return null;
   const pool = consultants.filter((c) => eligible(c, need));
   if (!pool.length) return [];
   // A very large network: send the likeliest ones (by the rules' score), so the prompt stays small.

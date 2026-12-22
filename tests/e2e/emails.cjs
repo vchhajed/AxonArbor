@@ -12,6 +12,7 @@ async function cleanup() {
   await db.from("axon_arbor_accounts").delete().like("email", "e2e.%@example-test.in");
   await db.from("axon_arbor_submissions").delete().like("email", "e2e.%@example-test.in");
   await db.from("axon_arbor_rate_limits").delete().like("key", "%example-test.in%");
+  await db.from("axon_arbor_trainer_roster").delete().like("slug", "e2e-%");
 }
 
 (async () => {
@@ -110,11 +111,72 @@ async function cleanup() {
   ok(/3\s+imported,\s+2\s+skipped/.test(out), "3 imported, 2 skipped");
   ok(!out.includes("Atlantis") && out.includes("Email isn’t valid") && out.includes("Already has an account"), "each skipped row says why");
   const { data: p } = await db.from("axon_arbor_consultant_profiles").select("full_name, profile_status, expertise, services_of_interest, consent, city").eq("full_name", "Import Good (test)").single();
-  ok(p.profile_status === "draft" && p.city === "Mumbai" && p.expertise[0] === "Corporate Finance" && p.services_of_interest.length === 2 && p.consent === true, "imported profile is a draft with its details");
+  ok(p.profile_status === "pending" && p.city === "Mumbai" && p.expertise[0] === "Corporate Finance" && p.services_of_interest.length === 2 && p.consent === true, "imported profile waits for review with its details");
   await wait(2000);
-  ok(sent("e2e.import1@example-test.in", "Welcome").length === 1, "imported consultant gets an invite");
-  const [dl] = await Promise.all([a.waitForEvent("download"), a.click("button:has-text('Download invite links')")]);
-  ok(fs.readFileSync(await dl.path(), "utf8").includes("set-password?token="), "invite links download");
+  ok(sent("e2e.import1@example-test.in", "").length === 0, "importing emails nobody");
+
+  // Approving an imported consultant sends "your page is live" with a set-password link (18 Dec)
+  await a.goto(base + "/admin/consultants");
+  await a.click("button[aria-expanded]:has-text('Import Good (test)')");
+  await a.click("button:text-is('Publish')");
+  ok((await a.locator("dialog[open]").innerText()).includes("set their password"), "publish dialog says the email goes out");
+  await a.click("dialog[open] button:text-is('Publish')");
+  await a.waitForSelector("dialog[open]", { state: "detached" });
+  await wait(2500);
+  const live = sent("e2e.import1@example-test.in", "page is live");
+  ok(live.length === 1 && live[0].text.includes("/set-password?token=") && live[0].text.includes("/consultants/import-good-test"), "page-live email has the page and set-password links");
+  const pageRes = await a.request.get(base + "/consultants/import-good-test");
+  const pageHtml = await pageRes.text();
+  ok(pageHtml.includes("Import Good (test)") && !pageHtml.includes("e2e.import1@example-test.in"), "public page shows the consultant without contact details");
+
+  // Resend invite, then it stops once they've signed in
+  await a.goto(base + "/admin/consultants");
+  await a.click("[role=tab]:has-text('Live')");
+  await a.click("button[aria-expanded]:has-text('Import Good (test)')");
+  await a.click("button:has-text('Resend invite')");
+  await a.click("dialog[open] button:has-text('Send email')");
+  await a.waitForSelector("dialog[open]", { state: "detached" });
+  await wait(1500);
+  ok(sent("e2e.import1@example-test.in", "page is live").length === 2, "resend invite sends it again");
+
+  // Imported network (18 Dec): add a missing email, create the account, nobody emailed until approval
+  await db.from("axon_arbor_trainer_roster").insert({
+    slug: "e2e-roster-person",
+    full_name: "Roster Person (test)",
+    city: "Pune",
+    specialities: ["Executive Coaching", "Leadership Development", "Team Coaching", "Public Speaking"],
+    years_experience: "12+ years",
+    key_clients: "Test Bank",
+  });
+  await a.goto(base + "/admin/consultants");
+  await a.click("summary:has-text('Show the list')");
+  const box = a.getByLabel("Email for Roster Person (test)");
+  await box.fill("e2e.roster@example-test.in");
+  await box.press("Enter");
+  await a.waitForSelector("li button[aria-expanded]:has-text('Roster Person (test)')", { timeout: 20000 });
+  ok((await a.getByLabel("Email for Roster Person (test)").count()) === 0, "saving the email creates the account and moves them into the list");
+  const { data: rp } = await db.from("axon_arbor_consultant_profiles").select("profile_status, consent, expertise, years_experience, notable_clients, account_id").eq("full_name", "Roster Person (test)").single();
+  ok(rp.profile_status === "pending" && rp.consent === true && rp.expertise.length === 3 && rp.years_experience === 12 && rp.notable_clients === "Test Bank", "account created from the network entry, waiting for review, first 3 areas");
+  const { data: rr } = await db.from("axon_arbor_trainer_roster").select("account_id").eq("slug", "e2e-roster-person").single();
+  ok(rr.account_id === rp.account_id, "network entry linked to the account");
+  await wait(1500);
+  ok(sent("e2e.roster@example-test.in", "").length === 0, "creating the account emails nobody");
+
+  // One list with a filter
+  await a.selectOption("select[aria-label='Who added them']", "self");
+  ok((await a.locator("button[aria-expanded]:has-text('Roster Person (test)')").count()) === 0, "filter: signed up themselves hides them");
+  await a.selectOption("select[aria-label='Who added them']", "team");
+  ok((await a.locator("button[aria-expanded]:has-text('Roster Person (test)')").count()) === 1, "filter: added by Axon Arbor shows them");
+
+  // Admin edits details (no re-review)
+  await a.click("button[aria-expanded]:has-text('Roster Person (test)')");
+  await a.click("a:has-text('Edit details')");
+  await a.waitForURL("**/admin/consultants/" + rp.account_id);
+  await a.fill("#f-certifications", "ICF-PCC (test)");
+  await a.click("button:has-text('Save changes')");
+  await a.waitForSelector("text=Saved.");
+  const { data: edited } = await db.from("axon_arbor_consultant_profiles").select("certifications, profile_status").eq("account_id", rp.account_id).single();
+  ok(edited.certifications === "ICF-PCC (test)" && edited.profile_status === "pending", "admin edit saves without changing the status");
 
   await b.close();
   await cleanup();

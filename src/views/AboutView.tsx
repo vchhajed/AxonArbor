@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { Container } from "@/components/layout/Container";
 import { Reveal } from "@/components/motion/Reveal";
 import { CTABand } from "@/components/sections/CTABand";
@@ -8,6 +9,7 @@ import { PersonCard } from "@/components/sections/PersonCard";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import { SectionIntro } from "@/components/ui/SectionIntro";
 import type { AboutContent } from "@/content/types";
+import { consultantPath, photoSlug } from "@/lib/consultants/slug";
 
 type StripPerson = { src: string; name: string; role?: string };
 
@@ -22,15 +24,30 @@ function FacilitatorStrip({ people }: { people: StripPerson[] }) {
   while (filled.length < 12) filled.push(...people);
   const row = (hidden: boolean) => (
     <ul aria-hidden={hidden || undefined} className="ticker-row flex shrink-0 items-start gap-5 pr-5">
-      {filled.map((p, i) => (
-        <li key={i} className="w-36 shrink-0 sm:w-40">
-          <div className="relative aspect-[4/5] overflow-hidden bg-grey-100">
-            <Image src={p.src} alt="" fill sizes="160px" className="object-cover grayscale" />
-          </div>
-          <p className="mt-3 font-serif text-base leading-snug tracking-tight sm:text-lg">{p.name}</p>
-          {p.role && <p className="mt-1 text-xs leading-snug text-grey-600 sm:text-sm">{p.role}</p>}
-        </li>
-      ))}
+      {filled.map((p, i) => {
+        const slug = photoSlug(p.src);
+        const card = (
+          <>
+            <div className="relative aspect-[4/5] overflow-hidden bg-grey-100">
+              <Image src={p.src} alt="" fill sizes="160px" className="object-cover grayscale transition-[filter] duration-500 group-hover:grayscale-0" />
+            </div>
+            <p className="mt-3 font-serif text-base leading-snug tracking-tight sm:text-lg">{p.name}</p>
+            {p.role && <p className="mt-1 text-xs leading-snug text-grey-600 sm:text-sm">{p.role}</p>}
+          </>
+        );
+        return (
+          <li key={i} className="w-36 shrink-0 sm:w-40">
+            {/* Each person's own page (Richa, 18 Dec). Only the first copy of the strip can be tabbed to. */}
+            {slug ? (
+              <Link href={consultantPath(slug)} tabIndex={hidden || i >= people.length ? -1 : undefined} className="group block">
+                {card}
+              </Link>
+            ) : (
+              card
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
   return (

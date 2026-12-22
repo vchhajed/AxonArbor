@@ -4,7 +4,7 @@ export const home: HomeContent = {
   meta: {
     title: "Curated people development experts",
     description:
-      "Axon Arbor brings all your people development needs under one roof: a curated list of trainers, facilitators, coaches and speakers with two decades of experience or more, matched to your brief. Join the waitlist.",
+      "Axon Arbor brings all your people development needs under one roof: a curated list of trainers, facilitators, coaches and speakers with two decades of experience or more, matched to your brief.",
     path: "/",
   },
 
@@ -35,8 +35,8 @@ export const home: HomeContent = {
       href: "/join/consultant",
       backdrop: { video: "", videoMobile: "", poster: "", posterMobile: "" },
     },
-    waitlist: { label: "Join the waitlist", href: "#join" },
-    trust: ["Woman-owned"],
+    waitlist: { label: "", href: "#join" },
+    trust: [],
   },
 
   problem: {
@@ -85,11 +85,11 @@ export const home: HomeContent = {
   },
 
   curated: {
-    eyebrow: "Not crowded but curated",
-    heading: "One partner. A curated network. The right expert for every brief.",
+    eyebrow: "Why Axon Arbor",
+    heading: "Built by an L&D head who has seen the problem from within.",
     lede: "A handpicked network of domain and subject matter experts who have spent decades honing their knowledge and skills. We understand your need, recommend the right expert, and stay accountable through delivery.",
     tiles: [
-      { title: "Curated, not crowded", body: "Every expert is reviewed by people who know this market. No 1,000-name LinkedIn search.", icon: "" },
+      { title: "Created by an ex-L&D head", body: "Axon Arbor was built by a former head of L&D who has managed these vendors herself. Every expert is reviewed by someone who knows the problem from within.", icon: "" },
       { title: "The Axon Arbor promise", body: "One standard of excellence on every engagement, and one team accountable for it.", icon: "" },
       { title: "Outside-in perspective", body: "Fresh expertise beyond the three to five consultants you always use.", icon: "" },
       { title: "Supplier diversity", body: "A woman-owned business with more women than men in our network, supporting your ESG and DEI goals.", icon: "" },
@@ -107,7 +107,7 @@ export const home: HomeContent = {
 
   howItWorks: {
     eyebrow: "How it works",
-    heading: "From brief to the right expert, with one partner throughout.",
+    heading: "Five steps from your brief to delivery.",
     lede: "For organisations. Five steps, and Axon Arbor stays with you at every step.",
     steps: [
       { title: "Tell us about your organisation", body: "Your team size, location and what you’re looking to solve.", icon: "" },
@@ -176,7 +176,7 @@ export const home: HomeContent = {
       posterMobile: "/video/demo-9x16.jpg",
       captions: "",
     },
-    cta: { label: "Join the waitlist", href: "#join" },
+    cta: { label: "", href: "#join" },
   },
 
   testimonials: {
@@ -187,8 +187,8 @@ export const home: HomeContent = {
   },
 
   join: {
-    heading: "Be among the first.",
-    body: "Join the waitlist and we’ll be in touch before launch.",
+    heading: "Get started.",
+    body: "Register as an organisation or as an expert. Our team reviews every sign-up.",
     doors: [
       {
         eyebrow: "For organisations",

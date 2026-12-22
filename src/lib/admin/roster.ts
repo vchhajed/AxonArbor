@@ -1,5 +1,6 @@
 import "server-only";
 import type { AdminSession } from "@/lib/admin/auth";
+import { nameSlug } from "@/lib/consultants/slug";
 
 export const ROSTER_TABLE = "axon_arbor_trainer_roster";
 
@@ -30,4 +31,16 @@ export async function getRoster({ supabase }: AdminSession): Promise<RosterTrain
   const { data, error } = await supabase.from(ROSTER_TABLE).select("*").order("full_name");
   if (error) return null;
   return data as RosterTrainer[];
+}
+
+/**
+ * Records a consultant the team added (Excel import or by hand) in the network list,
+ * so they show as "Added by Axon Arbor" and get a page address. Ignored if the table isn't there.
+ */
+export async function addToRoster(supabase: AdminSession["supabase"], entry: { account_id: string; full_name: string; email: string; city?: string | null }) {
+  const base = nameSlug(entry.full_name) || "consultant";
+  for (const slug of [base, `${base}-${entry.account_id.slice(0, 4)}`]) {
+    const { error } = await supabase.from(ROSTER_TABLE).insert({ slug, ...entry, city: entry.city ?? null });
+    if (error?.code !== "23505") return;
+  }
 }

@@ -58,6 +58,7 @@ async function tabThrough(p, presses) {
   await audit(p, "/join/company with errors");
   const email = p.locator("#f-email");
   ok((await email.getAttribute("aria-invalid")) === "true", "a field with an error is marked invalid");
+  ok((await email.evaluate((el) => getComputedStyle(el).borderBottomColor)) === "rgb(198, 40, 40)", "a field with an error has a red border (Richa, 18 Dec)");
   const described = await email.getAttribute("aria-describedby");
   ok(Boolean(described) && (await p.locator(`[id="${described.split(" ")[0]}"]`).count()) === 1, "a field's error is linked to it");
 
