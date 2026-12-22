@@ -176,7 +176,7 @@ export const home: HomeContent = {
       posterMobile: "/video/demo-9x16.jpg",
       captions: "",
     },
-    cta: { label: "Register", href: "#join" },
+    cta: { label: "", href: "#join" },
   },
 
   testimonials: {
