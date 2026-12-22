@@ -24,7 +24,7 @@ export const site: SiteContent = {
     { label: "Contact Us", href: "/contact" },
   ],
   signIn: { label: "Sign in", href: "/sign-in" },
-  headerCta: { label: "Register", href: "/#join" },
+  headerCta: { label: "", href: "/#join" },
   skipLinkLabel: "Skip to content",
   contact: {
     email: "info@axonarbor.in",

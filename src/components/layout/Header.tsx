@@ -91,9 +91,10 @@ export function Header({ site, signedIn = false }: HeaderProps) {
                 My account
               </Link>
             ) : (
+              // Sign-ups go through the home page cards; the yellow button is for signing in (Pankaj, 22 Dec).
               <Link
                 href={signInLink.href}
-                className="text-sm text-grey-600 transition-colors hover:text-ink"
+                className="eyebrow order-last bg-amber px-5 py-3 text-ink transition-colors hover:bg-ink hover:text-paper"
               >
                 {signInLink.label}
               </Link>
@@ -187,7 +188,7 @@ export function Header({ site, signedIn = false }: HeaderProps) {
             <Link
               href={signInLink.href}
               onClick={() => setOpen(false)}
-              className="eyebrow mt-8 text-grey-600"
+              className="eyebrow mt-8 bg-amber px-5 py-4 text-center text-ink"
             >
               {signInLink.label}
             </Link>
