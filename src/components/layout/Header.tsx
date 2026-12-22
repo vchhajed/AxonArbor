@@ -19,6 +19,10 @@ export type HeaderProps = {
 
 const ACCOUNT_HREF = "/account";
 
+/** The one yellow header button: Sign in, or My account once signed in. */
+const desktopButton = "eyebrow bg-amber px-5 py-3 text-ink transition-colors hover:bg-ink hover:text-paper";
+const mobileButton = "eyebrow mt-8 bg-amber px-5 py-4 text-center text-ink";
+
 export function Header({ site, signedIn = false }: HeaderProps) {
   const { nav: mainNav, signIn: signInLink, headerCta } = site;
   const pathname = usePathname();
@@ -82,23 +86,6 @@ export function Header({ site, signedIn = false }: HeaderProps) {
           </nav>
 
           <div className="hidden items-center gap-6 lg:flex">
-            {signedIn ? (
-              <Link
-                href={ACCOUNT_HREF}
-                aria-current={isActive(pathname, ACCOUNT_HREF) ? "page" : undefined}
-                className="text-sm text-grey-600 transition-colors hover:text-ink"
-              >
-                My account
-              </Link>
-            ) : (
-              // Sign-ups go through the home page cards; the yellow button is for signing in (Pankaj, 22 Dec).
-              <Link
-                href={signInLink.href}
-                className="eyebrow order-last bg-amber px-5 py-3 text-ink transition-colors hover:bg-ink hover:text-paper"
-              >
-                {signInLink.label}
-              </Link>
-            )}
             {contact && (
               <Link
                 href={contact.href}
@@ -108,11 +95,19 @@ export function Header({ site, signedIn = false }: HeaderProps) {
                 {contact.label}
               </Link>
             )}
+            {/* Sign in, or My account once signed in: the same yellow button in the same place (Pankaj, 22 Dec).
+                Sign-ups go through the home page cards. */}
+            {signedIn ? (
+              <Link href={ACCOUNT_HREF} aria-current={isActive(pathname, ACCOUNT_HREF) ? "page" : undefined} className={desktopButton}>
+                My account
+              </Link>
+            ) : (
+              <Link href={signInLink.href} className={desktopButton}>
+                {signInLink.label}
+              </Link>
+            )}
             {headerCta?.label && (
-              <Link
-                href={headerCta.href}
-                className="eyebrow bg-amber px-5 py-3 text-ink transition-colors hover:bg-ink hover:text-paper"
-              >
+              <Link href={headerCta.href} className={desktopButton}>
                 {headerCta.label}
               </Link>
             )}
@@ -181,14 +176,14 @@ export function Header({ site, signedIn = false }: HeaderProps) {
             </Link>
           )}
           {signedIn ? (
-            <Link href={ACCOUNT_HREF} onClick={() => setOpen(false)} className="eyebrow mt-8 text-grey-600">
+            <Link href={ACCOUNT_HREF} onClick={() => setOpen(false)} className={mobileButton}>
               My account
             </Link>
           ) : (
             <Link
               href={signInLink.href}
               onClick={() => setOpen(false)}
-              className="eyebrow mt-8 bg-amber px-5 py-4 text-center text-ink"
+              className={mobileButton}
             >
               {signInLink.label}
             </Link>
