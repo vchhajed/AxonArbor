@@ -73,7 +73,7 @@ export function RequestForm({ admin }: { admin?: AdminRequest }) {
             required
             maxLength={160}
             error={fe.topic}
-            hint="A short name for the session, e.g. Two-day leadership workshop for new managers"
+            hint="e.g. Leadership workshop for new managers"
           />
           <TextField
             name="details"

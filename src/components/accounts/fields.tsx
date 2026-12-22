@@ -40,16 +40,17 @@ function Wrap({ name, label, required, error, hint, className, children }: Base 
         {label}
         {required && <span aria-hidden="true"> *</span>}
       </label>
-      {hint && (
-        <p id={`f-${name}-hint`} className="mt-1 text-sm text-grey-500">
-          {hint}
-        </p>
-      )}
+      {/* The hint goes under the box, so boxes side by side line up whatever their hints say (Richa, 22 Dec). */}
       {children}
       {error && (
         <p id={`f-${name}-error`} className="mt-2 flex items-start gap-2 text-sm text-error">
           <span aria-hidden="true" className="mt-1.5 size-1.5 shrink-0 bg-error" />
           {error}
+        </p>
+      )}
+      {hint && (
+        <p id={`f-${name}-hint`} className="mt-2 text-sm text-grey-500">
+          {hint}
         </p>
       )}
     </div>
