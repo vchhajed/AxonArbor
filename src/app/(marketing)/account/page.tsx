@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { signOutAccount } from "@/app/account-actions";
-import { ChangePasswordForm, CompanyProfileForm, ConsultantProfileForm, RemovalButton } from "@/components/accounts/AccountForms";
+import { AttachmentsSection, ChangePasswordForm, CompanyProfileForm, ConsultantProfileForm, RemovalButton } from "@/components/accounts/AccountForms";
 import { Container } from "@/components/layout/Container";
+import { Button } from "@/components/ui/Button";
+import { RequestForm, RequestList } from "@/components/requests/CompanyRequests";
 import { getCompanyProfile, getConsultantProfile, requireAccount, type Account, type ProfileStatus } from "@/lib/accounts/data";
+import { consultantSlug } from "@/lib/consultants/pages";
+import { consultantPath } from "@/lib/consultants/slug";
+import { getCompanyRequests } from "@/lib/requests/data";
 
 export const metadata: Metadata = {
   title: "Your account",
@@ -53,18 +59,20 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function Header({ account, name }: { account: Account; name: string }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-6 pb-10">
-      <div>
-        <p className="eyebrow text-grey-600">{account.role === "consultant" ? "Consultant account" : "Company account"}</p>
-        <h1 className="mt-3 font-serif text-4xl tracking-tight sm:text-5xl">Hello, {name}.</h1>
-        <p className="mt-3 text-grey-600">Signed in as {account.email}</p>
-      </div>
-      <form action={signOutAccount}>
-        <button type="submit" className="font-label text-xs font-semibold tracking-[0.16em] text-grey-700 uppercase hover:text-ink">
-          Sign out
-        </button>
-      </form>
+    <div className="pb-10">
+      <p className="eyebrow text-grey-600">{account.role === "consultant" ? "Consultant account" : "Company account"}</p>
+      <h1 className="mt-3 font-serif text-4xl tracking-tight sm:text-5xl">Hello, {name}.</h1>
+      <p className="mt-3 text-grey-600">Signed in as {account.email}</p>
     </div>
+  );
+}
+
+/** Ends the page: Sign out, in the amber button, at the bottom right. */
+function SignOut() {
+  return (
+    <form action={signOutAccount} className="flex justify-end border-t border-grey-200 pt-10">
+      <Button type="submit">Sign out</Button>
+    </form>
   );
 }
 
@@ -75,6 +83,7 @@ async function AccountPage() {
     const profile = await getConsultantProfile(account.id);
     if (!profile) return <Missing />;
     const status = PROFILE_STATUS[profile.profile_status];
+    const pagePath = profile.profile_status === "live" && profile.consent ? consultantPath(await consultantSlug(account.id, profile.full_name)) : null;
     return (
       <Container className="py-16 sm:py-20">
         <Header account={account} name={profile.full_name.split(" ")[0] || "there"} />
@@ -83,8 +92,18 @@ async function AccountPage() {
           note={profile.profile_status === "changes_requested" ? profile.review_note : null}
           tone={profile.profile_status === "live" ? "ink" : "amber"}
         />
+        {pagePath && (
+          <p className="mt-4">
+            <Link href={pagePath} className="underline underline-offset-4">
+              View your public page
+            </Link>
+          </p>
+        )}
         <Section title="Your profile">
           <ConsultantProfileForm profile={profile} />
+        </Section>
+        <Section title="CV, certificates and samples">
+          <AttachmentsSection initial={profile.attachments ?? []} />
         </Section>
         {(profile.profile_status === "live" || profile.profile_status === "pending") && (
           <Section title="Remove your profile">
@@ -95,33 +114,47 @@ async function AccountPage() {
         <Section title="Password">
           <ChangePasswordForm />
         </Section>
+        <SignOut />
       </Container>
     );
   }
 
   const company = await getCompanyProfile(account.id);
   if (!company) return <Missing />;
-  const companyStatus = {
-    pending: { label: "Waiting for approval", text: "Thanks for registering. Axon Arbor checks every company before granting access, usually within one working day." },
-    approved: { label: "Approved", text: "Your company is approved. Searching for consultants will open here soon." },
-    rejected: { label: "Not approved", text: "We weren’t able to approve this registration. Please contact Axon Arbor if you think this is a mistake." },
-    suspended: { label: "Paused", text: "This account has been paused." },
-  }[account.status];
+  // null until the requests migration has run
+  const requests = await getCompanyRequests(account.id).catch(() => null);
 
   return (
     <Container className="py-16 sm:py-20">
       <Header account={account} name={company.contact_name.split(" ")[0] || "there"} />
       <StatusPanel
-        {...companyStatus}
-        note={account.status === "rejected" ? account.review_note : null}
-        tone={account.status === "approved" ? "ink" : "amber"}
+        label="Approved"
+        text={`Your company is approved.${company.account_manager ? ` Your account manager is ${company.account_manager}.` : ""}${
+          requests ? " Tell us what you need below and we’ll suggest consultants from our network." : " Searching for consultants will open here soon."
+        }`}
+        tone="ink"
       />
+      {requests && (
+        <>
+          <Section title="Find a coach or facilitator">
+            <p className="mb-8 max-w-2xl text-grey-600">
+              We suggest up to three consultants straight away. You see their expertise and experience, not their names; your account manager
+              calls you to recommend one and arranges the introduction.
+            </p>
+            <RequestForm />
+          </Section>
+          <Section title="Your requests">
+            <RequestList items={requests} />
+          </Section>
+        </>
+      )}
       <Section title={company.company_name}>
         <CompanyProfileForm company={company} />
       </Section>
       <Section title="Password">
         <ChangePasswordForm />
       </Section>
+      <SignOut />
     </Container>
   );
 }

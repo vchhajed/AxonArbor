@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { login, type LoginState } from "@/app/admin/actions";
+import { PasswordInput } from "@/components/accounts/fields";
 
 const inputClass = "mt-2 block w-full border border-grey-300 px-4 py-3 text-base focus:border-ink focus:outline-none";
 
@@ -29,7 +30,7 @@ export function LoginForm() {
         <label htmlFor="password" className="eyebrow text-grey-700">
           Password
         </label>
-        <input id="password" name="password" type="password" autoComplete="current-password" required className={inputClass} />
+        <PasswordInput id="password" name="password" autoComplete="current-password" required className={inputClass} />
       </div>
       {state.error && (
         <p role="alert" className="flex gap-2 text-sm text-ink">
